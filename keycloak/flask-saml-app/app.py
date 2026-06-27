@@ -33,28 +33,67 @@ def get_idp_metadata():
     return None
 
 
-def extract_cert_from_metadata(metadata_xml):
-    """Extract X509 certificate from IdP metadata"""
+def extract_idp_settings_from_metadata(metadata_xml):
+    """Extract IdP settings from SAML metadata"""
     try:
         root = etree.fromstring(metadata_xml.encode())
-        # Find the X509Certificate element
-        ns = {'ds': 'http://www.w3.org/2000/09/xmldsig#', 'md': 'urn:oasis:names:tc:SAML:2.0:metadata'}
+        ns = {
+            'md': 'urn:oasis:names:tc:SAML:2.0:metadata',
+            'ds': 'http://www.w3.org/2000/09/xmldsig#'
+        }
+        
+        # Extract entity ID
+        entity_id = root.get('entityID', "http://localhost:8080/realms/myorg")
+        
+        # Extract X509 certificate
         cert_elem = root.find('.//ds:X509Certificate', ns)
-        if cert_elem is not None and cert_elem.text:
-            return cert_elem.text
+        x509cert = cert_elem.text if cert_elem is not None and cert_elem.text else ""
+        
+        # Extract SSO service URL (prefer HTTP-POST)
+        sso_services = root.findall('.//md:SingleSignOnService', ns)
+        sso_url = None
+        for svc in sso_services:
+            binding = svc.get('Binding', '')
+            if 'HTTP-POST' in binding:
+                sso_url = svc.get('Location')
+                break
+        
+        if not sso_url:
+            for svc in sso_services:
+                if 'HTTP-Redirect' in svc.get('Binding', ''):
+                    sso_url = svc.get('Location')
+                    break
+        
+        if not sso_url:
+            sso_url = f"{appConf['SAML_ISSUER_URL']}/protocol/saml"
+        
+        return {
+            'entityId': entity_id,
+            'x509cert': x509cert,
+            'sso_url': sso_url
+        }
     except Exception as e:
-        print(f"Error extracting certificate: {e}")
-    return None
+        print(f"Error parsing IdP metadata: {e}")
+        return {
+            'entityId': "http://localhost:8080/realms/myorg",
+            'x509cert': "",
+            'sso_url': "http://localhost:8080/realms/myorg/protocol/saml"
+        }
 
 
 def init_saml_auth(req):
     """Initialize SAML auth with dynamic IdP metadata"""
     
-    # Fetch IdP certificate
-    idp_cert = None
+    # Fetch and parse IdP metadata
+    idp_settings = {
+        'entityId': "http://localhost:8080/realms/myorg",
+        'x509cert': "",
+        'sso_url': "http://localhost:8080/realms/myorg/protocol/saml"
+    }
+    
     metadata_xml = get_idp_metadata()
     if metadata_xml:
-        idp_cert = extract_cert_from_metadata(metadata_xml)
+        idp_settings = extract_idp_settings_from_metadata(metadata_xml)
     
     saml_settings = {
         "strict": False,
@@ -73,16 +112,16 @@ def init_saml_auth(req):
             "privateKey": ""
         },
         "idp": {
-            "entityId": "http://localhost:8080/realms/myorg",
+            "entityId": idp_settings['entityId'],
             "singleSignOnService": {
-                "url": "http://localhost:8080/realms/myorg/protocol/saml/login",
-                "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
+                "url": idp_settings['sso_url'],
+                "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
             },
             "singleLogoutService": {
-                "url": "http://localhost:8080/realms/myorg/protocol/saml/logout",
+                "url": idp_settings['sso_url'],
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
             },
-            "x509cert": idp_cert if idp_cert else ""
+            "x509cert": idp_settings['x509cert']
         }
     }
     
@@ -120,7 +159,16 @@ def login():
     
     req = prepare_flask_request(request)
     auth = init_saml_auth(req)
-    return redirect(auth.login())
+    
+    # Check if we should use HTTP-POST binding (returns HTML form)
+    login_url = auth.login()
+    
+    # If auth.login() returns HTML (POST binding), return it directly
+    if isinstance(login_url, str) and '<html' in login_url.lower():
+        return login_url
+    
+    # Otherwise it's a redirect URL
+    return redirect(login_url)
 
 
 @app.route("/acs", methods=['POST'])
