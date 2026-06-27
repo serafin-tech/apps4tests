@@ -1,55 +1,11 @@
 from flask import Flask, render_template, url_for, session, abort, redirect, request
 from onelogin.saml2.auth import OneLogin_Saml2_Auth
 from onelogin.saml2.utils import OneLogin_Saml2_Utils
-from onelogin.saml2 import response as saml_response_module
 import json
 import os
 from urllib.parse import urlparse
 import requests
 from lxml import etree
-
-# WORKAROUND: Patch OneLogin to skip duplicate attribute validation
-# This issue occurs when Keycloak generates duplicate saml:Attribute elements
-original_get_attributes = saml_response_module.OneLogin_Saml2_Response._get_attributes
-
-def _get_attributes_patched(self, name):
-    """Patched _get_attributes that allows duplicate attributes"""
-    attributes = {}
-    # Note: We're bypassing the strict duplicate check from OneLogin
-    # The original code raises OneLogin_Saml2_ValidationError on duplicates
-    nodes = self.assertion_nodes[0].xpath(
-        f'./saml:AttributeStatement/saml:Attribute[@Name="{name}"]',
-        namespaces={
-            'saml': 'urn:oasis:names:tc:SAML:2.0:assertion',
-            'samlp': 'urn:oasis:names:tc:SAML:2.0:protocol',
-        }
-    )
-    if not nodes:
-        nodes = self.assertion_nodes[0].xpath(
-            f'./saml:AttributeStatement/saml:Attribute[@Name="{name}"]',
-            namespaces={
-                'saml': 'urn:oasis:names:tc:SAML:2.0:assertion',
-                'samlp': 'urn:oasis:names:tc:SAML:2.0:protocol',
-                'xsi': 'http://www.w3.org/2001/XMLSchema-instance',
-            }
-        )
-    
-    attributes = []
-    for node in nodes:
-        values = node.xpath('./saml:AttributeValue', namespaces={
-            'saml': 'urn:oasis:names:tc:SAML:2.0:assertion'
-        })
-        if values:
-            for value in values:
-                if value.text:
-                    attributes.append(value.text)
-                else:
-                    # Handle empty attribute values
-                    attributes.append('')
-    
-    return attributes if attributes else None
-
-saml_response_module.OneLogin_Saml2_Response._get_attributes = _get_attributes_patched
 
 app = Flask(__name__)
 
@@ -166,6 +122,18 @@ def init_saml_auth(req):
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
             },
             "x509cert": idp_settings['x509cert']
+        },
+        "security": {
+            "allowRepeatAttributeName": True,
+            "nameIdEncrypted": False,
+            "authnRequestsSigned": False,
+            "wantAssertionsSigned": True,
+            "wantResponseSigned": False,
+            "signMetadata": False,
+            "wantNameIdEncrypted": False,
+            "signatureAlgorithm": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+            "digestAlgorithm": "http://www.w3.org/2001/04/xmlenc#sha256",
+            "lowercaseUrlEncoding": False
         }
     }
     
