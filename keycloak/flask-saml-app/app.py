@@ -3,7 +3,9 @@ from onelogin.saml2.auth import OneLogin_Saml2_Auth
 from onelogin.saml2.utils import OneLogin_Saml2_Utils
 import json
 import os
-import defusedxml.ElementTree as ET
+from urllib.parse import urlparse
+import requests
+from lxml import etree
 
 app = Flask(__name__)
 
@@ -19,16 +21,46 @@ appConf = {
 app.secret_key = appConf["FLASK_SECRET"]
 
 
+def get_idp_metadata():
+    """Fetch IdP metadata from Keycloak"""
+    try:
+        idp_metadata_url = f"{appConf['SAML_ISSUER_URL']}/protocol/saml/descriptor"
+        resp = requests.get(idp_metadata_url, timeout=5)
+        if resp.status_code == 200:
+            return resp.text
+    except Exception as e:
+        print(f"Error fetching IdP metadata: {e}")
+    return None
+
+
+def extract_cert_from_metadata(metadata_xml):
+    """Extract X509 certificate from IdP metadata"""
+    try:
+        root = etree.fromstring(metadata_xml.encode())
+        # Find the X509Certificate element
+        ns = {'ds': 'http://www.w3.org/2000/09/xmldsig#', 'md': 'urn:oasis:names:tc:SAML:2.0:metadata'}
+        cert_elem = root.find('.//ds:X509Certificate', ns)
+        if cert_elem is not None and cert_elem.text:
+            return cert_elem.text
+    except Exception as e:
+        print(f"Error extracting certificate: {e}")
+    return None
+
+
 def init_saml_auth(req):
     """Initialize SAML auth with dynamic IdP metadata"""
     
-    idp_metadata_url = f"{appConf['SAML_ISSUER_URL']}/protocol/saml/descriptor"
+    # Fetch IdP certificate
+    idp_cert = None
+    metadata_xml = get_idp_metadata()
+    if metadata_xml:
+        idp_cert = extract_cert_from_metadata(metadata_xml)
     
     saml_settings = {
         "strict": False,
         "debug": True,
         "sp": {
-            "entityID": appConf["SAML_ENTITY_ID"],
+            "entityId": appConf["SAML_ENTITY_ID"],
             "assertionConsumerService": {
                 "url": appConf["SAML_ACS_URL"],
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
@@ -41,16 +73,16 @@ def init_saml_auth(req):
             "privateKey": ""
         },
         "idp": {
-            "entityID": appConf["SAML_ISSUER_URL"],
+            "entityId": "http://localhost:8080/realms/myorg",
             "singleSignOnService": {
-                "url": f"{appConf['SAML_ISSUER_URL']}/protocol/saml/login",
+                "url": "http://localhost:8080/realms/myorg/protocol/saml/login",
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
             },
             "singleLogoutService": {
-                "url": f"{appConf['SAML_ISSUER_URL']}/protocol/saml/logout",
+                "url": "http://localhost:8080/realms/myorg/protocol/saml/logout",
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
             },
-            "x509cert": ""
+            "x509cert": idp_cert if idp_cert else ""
         }
     }
     
@@ -146,5 +178,4 @@ def metadata():
 
 
 if __name__ == "__main__":
-    from urllib.parse import urlparse
     app.run(host="0.0.0.0", port=appConf["FLASK_PORT"], debug=True)
