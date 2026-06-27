@@ -32,10 +32,12 @@ oauth.register(
 
 @app.route("/")
 def home():
+    user_data = session.get("user")
     return render_template(
         "index.html",
-        session=session.get("user"),
-        pretty=json.dumps(session.get("user"), indent=4),
+        session=user_data,
+        pretty=json.dumps(user_data, indent=4),
+        has_id_token="id_token" in (user_data or {}),
     )
 
 
@@ -48,7 +50,23 @@ def login():
 
 @app.route("/logout")
 def logout():
-    id_token = session["user"]["id_token"]
+    user_data = session.get("user", {})
+    id_token = user_data.get("id_token")
+    
+    if not id_token:
+        # If no id_token, still clear session and redirect to Keycloak logout
+        session.clear()
+        return redirect(
+            appConf["OAUTH2_ISSUER"]
+            + "/protocol/openid-connect/logout?"
+            + urlencode(
+                {
+                    "post_logout_redirect_uri": url_for("loggedout", _external=True),
+                },
+                quote_via=quote_plus,
+            )
+        )
+    
     session.clear()
     return redirect(
         appConf["OAUTH2_ISSUER"]
@@ -73,8 +91,20 @@ def loggedout():
 @app.route("/callback")
 def callback():
     token = oauth.myApp.authorize_access_token()
+    app.logger.info(f"Token keys: {token.keys()}")
+    app.logger.info(f"Has id_token: {'id_token' in token}")
     session["user"] = token
     return redirect(url_for("home"))
+
+
+@app.route("/debug/token")
+def debug_token():
+    user_data = session.get("user", {})
+    return {
+        "keys": list(user_data.keys()),
+        "has_id_token": "id_token" in user_data,
+        "token_sample": {k: v[:50] if isinstance(v, str) else v for k, v in list(user_data.items())[:3]}
+    }
 
 
 if __name__ == "__main__":
