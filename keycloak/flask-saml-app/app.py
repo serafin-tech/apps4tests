@@ -176,12 +176,20 @@ def acs():
     """Assertion Consumer Service - SAML callback"""
     req = prepare_flask_request(request)
     auth = init_saml_auth(req)
-    auth.process_response()
+    
+    try:
+        auth.process_response()
+    except Exception as e:
+        print(f"SAML Response processing error: {type(e).__name__}: {e}")
+        import traceback
+        traceback.print_exc()
+        return f"SAML Processing Error: {str(e)}", 400
     
     errors = auth.get_errors()
     if errors:
         error_reason = auth.get_last_error_reason()
-        return f"Error: {error_reason}", 400
+        print(f"SAML Auth errors: {errors}, reason: {error_reason}")
+        return f"SAML Error: {error_reason}", 400
     
     if not auth.is_authenticated():
         return "Not authenticated", 401
