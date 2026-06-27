@@ -1,0 +1,32 @@
+---
+services:
+  nocodb:
+    image: nocodb/nocodb:latest
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    environment:
+      TZ: "Europe/Warsaw"
+      NC_DB: "mysql2://mariadb:3306?u=nocodb&p=password&d=nocodb"
+      NC_ADMIN_EMAIL: admin@example.com
+      NC_ADMIN_PASSWORD: password
+    volumes:
+      - nocodb_data:/usr/app/data
+    depends_on:
+      - mariadb
+
+  mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      TZ: "Europe/Warsaw"
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: nocodb
+      MYSQL_USER: nocodb
+      MYSQL_PASSWORD: password
+    volumes:
+      - mariadb_data:/var/lib/mysql
+
+volumes:
+  nocodb_data: {}
+  mariadb_data: {}

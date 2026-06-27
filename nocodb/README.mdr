@@ -1,0 +1,100 @@
+# NocoDB
+
+A no-code database platform running [NocoDB](https://nocodb.com/) backed by MariaDB 11.
+
+| Service | URL | Description |
+|---|---|---|
+| NocoDB | http://localhost:8081 | Web UI — create and manage databases visually |
+
+**Default credentials**: set on first launch (NocoDB prompts for admin email + password on first visit).
+
+---
+
+## Prerequisites
+
+- Docker with Compose plugin
+
+---
+
+## Start the stack
+
+```sh {"name":"compose-up","cwd":"/home/serafin/work/apps4tests/nocodb"}
+docker compose up -d
+```
+
+### Check container status
+
+```sh {"name":"compose-status","cwd":"/home/serafin/work/apps4tests/nocodb"}
+docker compose ps
+```
+
+### Follow logs
+
+```sh {"name":"compose-logs","cwd":"/home/serafin/work/apps4tests/nocodb"}
+docker compose logs --tail=100 -f
+```
+
+### Wait for NocoDB to be ready
+
+```sh {"name":"wait-ready","cwd":"/home/serafin/work/apps4tests/nocodb"}
+until curl -sf http://localhost:8081/api/v1/health > /dev/null 2>&1; do
+  echo "Waiting for NocoDB..."; sleep 3
+done
+echo "NocoDB is ready."
+```
+
+---
+
+## Verify
+
+Check the health endpoint:
+
+```sh {"name":"health-check","cwd":"/home/serafin/work/apps4tests/nocodb"}
+curl -s http://localhost:8081/api/v1/health | jq .
+```
+
+Open the NocoDB web UI:
+
+```sh {"name":"open-app","cwd":"/home/serafin/work/apps4tests/nocodb"}
+xdg-open http://localhost:8081 2>/dev/null || echo "Open http://localhost:8081 in your browser"
+```
+
+---
+
+## Stop the stack
+
+```sh {"name":"compose-down","cwd":"/home/serafin/work/apps4tests/nocodb"}
+docker compose down
+```
+
+Remove all persisted data (resets NocoDB and MariaDB):
+
+```sh {"name":"compose-down-clean","cwd":"/home/serafin/work/apps4tests/nocodb"}
+docker compose down -v
+```
+
+---
+
+## Architecture
+
+```
+  Host
+  ┌──────────────────────────────────────────┐
+  │                                          │
+  │  ┌─────────────────────────────────┐     │
+  │  │  nocodb                         │     │
+  │  │  nocodb/nocodb:latest           │     │
+  │  │  :8080  HTTP                    │     │
+  │  └──────────────┬──────────────────┘     │
+  │                 │ mariadb:3306           │
+  │  ┌──────────────▼──────────────────┐     │
+  │  │  mariadb                        │     │
+  │  │  mariadb:11                     │     │
+  │  │  :3306  (internal only)         │     │
+  │  └─────────────────────────────────┘     │
+  │                                          │
+  └──────────────────────────────────────────┘
+  volumes:
+    nocodb_data   → NocoDB app data
+    mariadb_data  → MariaDB data directory
+```
