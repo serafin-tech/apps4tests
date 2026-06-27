@@ -1,27 +1,31 @@
-# Keycloak + Flask OIDC Demo
+# Keycloak + Flask Demo Apps (OIDC & SAML 2.0)
 
-A local [Keycloak](https://www.keycloak.org/) identity and access management server with a Flask demo app that authenticates via OIDC Authorization Code flow (+ PKCE).
+A local [Keycloak](https://www.keycloak.org/) identity and access management server with two Flask demo apps:
+- **OIDC app**: Authenticates via OIDC Authorization Code flow (+ PKCE)
+- **SAML app**: Authenticates via SAML 2.0 Service Provider protocol
 
-Source for Flask app: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah91/OIDC-App-with-Flask-and-Keycloak)
+OIDC source: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah91/OIDC-App-with-Flask-and-Keycloak)
 
-| Service        | URL                                | Description                          |
-|----------------|------------------------------------|--------------------------------------|
-| Flask app      | http://localhost:5000              | Demo app — login triggers OIDC flow  |
-| Keycloak       | http://localhost:8080              | Identity provider                    |
-| Keycloak Admin | http://localhost:8080/admin        | Admin Console (`admin` / `admin`)    |
-| Health         | http://localhost:9000/health/ready | Keycloak management / health endpoint |
+| Service            | URL                           | Description                          |
+|--------------------|-------------------------------|--------------------------------------|
+| Flask OIDC app     | http://localhost:5000         | Demo app — login triggers OIDC flow  |
+| Flask SAML app     | http://localhost:5001         | Demo app — login triggers SAML flow  |
+| Keycloak           | http://localhost:8080         | Identity provider                    |
+| Keycloak Admin     | http://localhost:8080/admin   | Admin Console (`admin` / `admin`)    |
 
 **Keycloak credentials**
 
-| What              | Value                            |
-|-------------------|----------------------------------|
-| Admin username    | `admin`                          |
-| Admin password    | `admin`                          |
-| Realm             | `myorg`                          |
-| OIDC Client ID    | `test_web_app`                   |
-| OIDC Client Secret | `FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf` |
+| What                | Value                          |
+|---------------------|--------------------------------|
+| Admin username      | `admin`                        |
+| Admin password      | `admin`                        |
+| Realm               | `myorg`                        |
+| OIDC Client ID      | `test_web_app`                 |
+| OIDC Client Secret  | `FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf` |
+| SAML Client ID      | `b3e7be83-59b6-4a02-a34d-c2298356f009` |
+| Test user           | `testuser` / `testuser123`     |
 
-> **Note:** Both services use `network_mode: host` so the Flask container can reach Keycloak at `localhost:8080` without hostname resolution issues in the OIDC redirect flow. This requires a Linux host.
+> **Note:** All services use `network_mode: host` so Flask containers can reach Keycloak at `localhost:8080`. This requires a Linux host.
 
 > **Note:** `start-dev` mode is for local lab use only — embedded H2 database, no production hardening.
 
