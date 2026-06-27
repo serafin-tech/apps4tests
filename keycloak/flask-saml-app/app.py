@@ -11,7 +11,7 @@ app = Flask(__name__)
 
 # Load SAML configuration from environment variables
 appConf = {
-    "SAML_ENTITY_ID": os.getenv("SAML_ENTITY_ID", "http://localhost:5001/metadata"),
+    "SAML_ENTITY_ID": os.getenv("SAML_ENTITY_ID", "b3e7be83-59b6-4a02-a34d-c2298356f009"),
     "SAML_ACS_URL": os.getenv("SAML_ACS_URL", "http://localhost:5001/acs"),
     "SAML_ISSUER_URL": os.getenv("SAML_ISSUER_URL", "http://localhost:8080/realms/myorg"),
     "FLASK_SECRET": os.getenv("FLASK_SECRET", "RandomSecret123ForSAMLApp"),
