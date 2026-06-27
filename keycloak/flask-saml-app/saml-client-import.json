@@ -1,0 +1,79 @@
+{
+  "clientId": "http://localhost:5001/metadata",
+  "name": "Flask SAML App",
+  "description": "Flask SAML 2.0 Service Provider for testing",
+  "protocol": "saml",
+  "enabled": true,
+  "publicClient": false,
+  "rootUrl": "http://localhost:5001",
+  "baseUrl": "http://localhost:5001/",
+  "redirectUris": [
+    "http://localhost:5001/acs"
+  ],
+  "attributes": {
+    "saml_idp_initiated_sso_url_name": "",
+    "saml_assertion_consumer_url_post": "http://localhost:5001/acs",
+    "saml_force_name_id_format": "false",
+    "saml_name_id_format": "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified",
+    "saml_response_signature": "true",
+    "saml_server_signature": "true",
+    "saml_signature_algorithm": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+    "saml_assertion_signature": "true",
+    "saml_encrypt_assertions": "false",
+    "saml_client_signature": "false",
+    "saml_authnstatement": "true",
+    "saml_assertion_consumer_url_redirect": "http://localhost:5001/acs",
+    "saml_front_channel_logout": "true",
+    "saml_single_logout_service_url_redirect": "http://localhost:5001/logout",
+    "saml_single_logout_service_url_post": "http://localhost:5001/logout",
+    "saml_want_assertions_signed": "true",
+    "saml_want_assertion_encrypted": "false",
+    "oauth2.device.authorization.grant.enabled": "false"
+  },
+  "protocolMappers": [
+    {
+      "name": "email",
+      "protocol": "saml",
+      "protocolMapper": "saml-user-property-mapper",
+      "consentRequired": false,
+      "config": {
+        "attribute.name": "email",
+        "user.attribute": "email",
+        "attribute.nameformat": "urn:oasis:names:tc:SAML:2.0:attrname-format:basic"
+      }
+    },
+    {
+      "name": "givenName",
+      "protocol": "saml",
+      "protocolMapper": "saml-user-property-mapper",
+      "consentRequired": false,
+      "config": {
+        "attribute.name": "givenName",
+        "user.attribute": "firstName",
+        "attribute.nameformat": "urn:oasis:names:tc:SAML:2.0:attrname-format:basic"
+      }
+    },
+    {
+      "name": "familyName",
+      "protocol": "saml",
+      "protocolMapper": "saml-user-property-mapper",
+      "consentRequired": false,
+      "config": {
+        "attribute.name": "familyName",
+        "user.attribute": "lastName",
+        "attribute.nameformat": "urn:oasis:names:tc:SAML:2.0:attrname-format:basic"
+      }
+    },
+    {
+      "name": "username",
+      "protocol": "saml",
+      "protocolMapper": "saml-user-property-mapper",
+      "consentRequired": false,
+      "config": {
+        "attribute.name": "username",
+        "user.attribute": "username",
+        "attribute.nameformat": "urn:oasis:names:tc:SAML:2.0:attrname-format:basic"
+      }
+    }
+  ]
+}
