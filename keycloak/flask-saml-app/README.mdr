@@ -1,0 +1,377 @@
+# Flask + Keycloak SAML 2.0 Demo
+
+A Flask application demonstrating SAML 2.0 authentication with Keycloak using the SP-initiated flow.
+
+| Service        | URL                                    | Description                          |
+|----------------|----------------------------------------|--------------------------------------|
+| Flask SAML App | http://localhost:5001                  | Demo app — login triggers SAML flow  |
+| Keycloak       | http://localhost:8080                  | Identity provider                    |
+| Keycloak Admin | http://localhost:8080/admin            | Admin Console (`admin` / `admin`)    |
+| SP Metadata    | http://localhost:5001/metadata         | SAML Service Provider metadata       |
+
+---
+
+## Prerequisites
+
+- Docker with Compose plugin (Linux host required for `network_mode: host`)
+- Keycloak running on http://localhost:8080 (from main compose.yaml)
+- Port 5001 available on host
+
+---
+
+## Start the Stack
+
+### Option 1: Run SAML app only (Keycloak already running)
+
+From the keycloak directory:
+
+```sh {"name":"run-saml-only","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose-saml.yaml up -d --build
+```
+
+### Option 2: Run both Keycloak and SAML app together
+
+```sh {"name":"run-both-start","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose.yaml -f compose-saml.yaml up -d --build
+```
+
+### Check container status
+
+```sh {"name":"check-status","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose-saml.yaml ps
+```
+
+### Follow logs
+
+```sh {"name":"view-logs","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose-saml.yaml logs --tail=50 -f
+```
+
+---
+
+## Configure SAML in Keycloak
+
+### 1. Access Keycloak Admin Console
+
+1. Open http://localhost:8080/admin
+2. Login: `admin` / `admin`
+3. Select realm **myorg** from top-left dropdown
+
+### 2. Register SAML Client
+
+1. Left sidebar → **Clients**
+2. Click **Create client** button
+3. Fill form:
+   - **Client type**: Select **SAML 2.0** from dropdown
+   - **Client ID**: `flask-saml-app` (or any name)
+   - Click **Next**
+
+4. Configure **Capability config**:
+   - **Enabled**: ON (default)
+   - **Client authentication**: OFF
+   - Click **Next**
+
+5. Configure **Login settings**:
+   - **Master SAML Processing URL**: `http://localhost:5001/acs`
+   - **Valid redirect URIs**: `http://localhost:5001/*`
+   - Click **Save**
+
+### 3. Configure Attribute Mappers
+
+The client is created. Now map Keycloak user attributes to SAML attributes:
+
+1. Click on the client **flask-saml-app**
+2. Go to **Client scopes** tab
+3. Click on **flask-saml-app-dedicated** scope
+4. Click **Add mapper** → **By configuration**
+5. Create mappers:
+
+**Mapper 1 - Email**
+- Mapper type: `User Attribute`
+- User Attribute: `email`
+- SAML Attribute Name: `email`
+- Attribute format: `Basic`
+- Click **Save**
+
+**Mapper 2 - Given Name**
+- Mapper type: `User Attribute`
+- User Attribute: `firstName`
+- SAML Attribute Name: `givenName`
+- Attribute format: `Basic`
+- Click **Save**
+
+**Mapper 3 - Family Name**
+- Mapper type: `User Attribute`
+- User Attribute: `lastName`
+- SAML Attribute Name: `familyName`
+- Attribute format: `Basic`
+- Click **Save**
+
+**Mapper 4 - Username**
+- Mapper type: `User Attribute`
+- User Attribute: `username`
+- SAML Attribute Name: `username`
+- Attribute format: `Basic`
+- Click **Save**
+
+### 4. Create Test User (if not exists)
+
+1. Left sidebar → **Users**
+2. Click **Create user**
+3. Fill:
+   - **Username**: `testuser`
+   - **Email**: `testuser@example.com`
+   - **First name**: `Test`
+   - **Last name**: `User`
+   - **Enabled**: ON
+   - Click **Create**
+
+4. Go to **Credentials** tab
+5. Click **Set password**
+6. Enter password: `testuser123`
+7. Toggle **Temporary**: OFF
+8. Click **Save**
+
+---
+
+## Test SAML Login
+
+### 1. Open Flask SAML App
+
+```sh {"name":"open-app","cwd":"/home/serafin/work/apps4tests/keycloak"}
+xdg-open http://localhost:5001 2>/dev/null || echo "Open http://localhost:5001 in your browser"
+```
+
+You should see a page with **"Login with Keycloak (SAML)"** button.
+
+### 2. Click Login Button
+
+Click **"Login with Keycloak (SAML)"**
+
+You are redirected to Keycloak login page.
+
+### 3. Enter Credentials
+
+- **Username**: `testuser`
+- **Password**: `testuser123`
+- Click **Sign In**
+
+### 4. Authorize (if prompted)
+
+Keycloak may ask to confirm consent for SAML attributes.
+
+Click **Yes** or **Allow**
+
+### 5. Return to Flask App
+
+You are redirected back to Flask SAML app (http://localhost:5001)
+
+The page now displays:
+- **Welcome message** with your username
+- **NameID** (SAML subject)
+- **Email**, **Name**
+- **NameID Format**
+- **Session Index**
+- **All SAML Attributes** in JSON format
+- **Logout** button
+
+---
+
+## Verify SAML Configuration
+
+### Check SP Metadata
+
+```sh {"name":"check-metadata","cwd":"/home/serafin/work/apps4tests/keycloak"}
+curl -s http://localhost:5001/metadata | head -20
+```
+
+Output: Valid SAML 2.0 Service Provider metadata XML
+
+### Check Keycloak Health
+
+```sh {"name":"keycloak-health","cwd":"/home/serafin/work/apps4tests/keycloak"}
+curl -s http://localhost:9000/health/ready | jq .
+```
+
+Output: Should show `"status": "UP"`
+
+### Check Keycloak SAML Descriptor
+
+```sh {"name":"saml-descriptor","cwd":"/home/serafin/work/apps4tests/keycloak"}
+curl -s http://localhost:8080/realms/myorg/protocol/saml/descriptor | head -20
+```
+
+Output: Valid SAML 2.0 IdP metadata XML from Keycloak
+
+---
+
+## Stop the Stack
+
+Stop SAML app only:
+
+```sh {"name":"stop-saml","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose-saml.yaml down
+```
+
+Stop both Keycloak and SAML app:
+
+```sh {"name":"stop-all","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose.yaml -f compose-saml.yaml down
+```
+
+Remove all data (resets everything):
+
+```sh {"name":"reset-all","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose -f compose.yaml -f compose-saml.yaml down && rm -rf data/
+```
+
+---
+
+## SAML 2.0 Flow Diagram
+
+```
+User Browser              Flask App (SP)           Keycloak (IdP)
+    │                            │                        │
+    ├─ Click "Login" ─────────>│                        │
+    │                            │                        │
+    │                            │ Generate AuthNRequest │
+    │<───────────────────────────┤                        │
+    │ (Redirect to Keycloak)     │                        │
+    │                            │                        │
+    ├────────────────────────────────────────────────>│
+    │     AuthNRequest                                   │
+    │                                      (Login Page) │
+    │     User enters credentials              │        │
+    ├─────────────────────────────────────────────>│
+    │                            │                        │
+    │<─────────────────────────────────────────────────┤
+    │  SAML Response (POST /acs)                         │
+    │    with SAML Assertion containing:                 │
+    │    - NameID (subject)                              │
+    │    - email                                         │
+    │    - givenName, familyName                        │
+    │    - Signature                                     │
+    │                            │                        │
+    ├──────────────────────────>│                        │
+    │ (POST /acs)                │ Validate Assertion     │
+    │                            │ Extract Attributes    │
+    │                            │ Create Session        │
+    │<──────────────────────────┤ (302 Redirect Home)    │
+    │ (http://localhost:5001)    │                        │
+    │                            │                        │
+    └──────────────────────────────────────────────────────
+```
+
+---
+
+## Architecture
+
+```
+  Host network (localhost)
+  ┌────────────────────────────────────────────────────────────┐
+  │                                                            │
+  │  ┌─────────────────────────────┐                          │
+  │  │  keycloak                   │                          │
+  │  │  quay.io/keycloak:26.5.6    │                          │
+  │  │  :8080  HTTP (start-dev)    │                          │
+  │  │  :9000  management/health   │                          │
+  │  └──────────────┬──────────────┘                          │
+  │                 │ localhost:8080 (SAML IdP)               │
+  │  ┌──────────────▼──────────────┐                          │
+  │  │  saml-flask-app             │                          │
+  │  │  (built locally)            │                          │
+  │  │  :5001  HTTP (SP)           │                          │
+  │  └─────────────────────────────┘                          │
+  │                                                            │
+  └────────────────────────────────────────────────────────────┘
+  bind-mounts:
+    ./data          → Keycloak H2 database + config
+    ./realm-import  → myorg-realm.json (imported on first start)
+```
+
+---
+
+## Troubleshooting
+
+### Problem: "Invalid SAML Response" or "Assertion failed"
+
+**Causes:**
+- SAML client not registered in Keycloak
+- ACS URL mismatch (check compose-saml.yaml and Keycloak client settings)
+- Attribute mappers not configured
+
+**Fix:**
+- Verify SAML client exists in Keycloak: Users → Clients → flask-saml-app
+- Check Master SAML Processing URL: should be `http://localhost:5001/acs`
+- Check attribute mappers are created (email, givenName, familyName, username)
+
+### Problem: Flask app doesn't start
+
+**Symptom:** `docker compose -f compose-saml.yaml logs` shows Python errors
+
+**Causes:**
+- python3-saml installation failed
+- Import errors
+
+**Fix:**
+```bash
+docker compose -f compose-saml.yaml down
+docker rmi keycloak-saml-flask-app  # Remove image
+docker compose -f compose-saml.yaml up -d --build  # Rebuild
+```
+
+### Problem: Login redirects to blank page
+
+**Symptom:** Clicking "Login" goes to empty page or error
+
+**Causes:**
+- Keycloak not running
+- SAML endpoint URL misconfigured
+
+**Fix:**
+- Check Keycloak is running: `curl http://localhost:9000/health/ready`
+- Check Flask app logs: `docker compose -f compose-saml.yaml logs saml-flask-app`
+
+### Problem: User not created or can't login
+
+**Causes:**
+- User not created in Keycloak
+- Temporary password flag left ON
+
+**Fix:**
+- Create user: Keycloak Admin → Users → Create user
+- Set password with Temporary = OFF
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| SAML_ENTITY_ID | http://localhost:5001/metadata | Service Provider entity ID |
+| SAML_ACS_URL | http://localhost:5001/acs | Assertion Consumer Service URL |
+| SAML_ISSUER_URL | http://localhost:8080/realms/myorg | Keycloak realm URL (IdP) |
+| FLASK_SECRET | RandomSecret123ForSAMLApp | Flask session secret |
+| FLASK_PORT | 5001 | Flask app listening port |
+| TZ | Europe/Warsaw | Timezone |
+
+---
+
+## Notes
+
+- **SAML Flow**: SP-initiated (browser-initiated) only
+- **Protocol Binding**: HTTP-POST for responses, HTTP-Redirect for requests
+- **Signature Validation**: Enabled but not strictly enforced (for lab use)
+- **Encryption**: Not enabled
+- **Session**: Flask secure cookie-based session
+
+---
+
+## References
+
+- **Flask SAML App**: http://localhost:5001
+- **Keycloak Admin**: http://localhost:8080/admin
+- **Keycloak SAML Descriptor**: http://localhost:8080/realms/myorg/protocol/saml/descriptor
+- **Flask App Metadata**: http://localhost:5001/metadata
+- **Keycloak Health**: http://localhost:9000/health/ready
+
