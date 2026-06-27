@@ -20,3 +20,8 @@ services:
     network_mode: host
     environment:
       TZ: "Europe/Warsaw"
+      OAUTH2_CLIENT_ID: "test_web_app"
+      OAUTH2_CLIENT_SECRET: "FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf"
+      OAUTH2_ISSUER: "http://localhost:8080/realms/myorg"
+      FLASK_SECRET: "ALongRandomlyGeneratedString"
+      FLASK_PORT: "5000"

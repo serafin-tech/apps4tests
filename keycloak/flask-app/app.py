@@ -1,20 +1,18 @@
 from flask import Flask, render_template, url_for, session, abort, redirect
 from authlib.integrations.flask_client import OAuth
 import json
+import os
 from urllib.parse import quote_plus, urlencode
 
 app = Flask(__name__)
 
-# Both internal (server-side) and external (browser-side) Keycloak URLs are
-# the same because both services run on the host network.
-KEYCLOAK_URL = "http://localhost:8080/realms/myorg"
-
+# Load OAuth configuration from environment variables with sensible defaults
 appConf = {
-    "OAUTH2_CLIENT_ID": "test_web_app",
-    "OAUTH2_CLIENT_SECRET": "FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf",
-    "OAUTH2_ISSUER": KEYCLOAK_URL,
-    "FLASK_SECRET": "ALongRandomlyGeneratedString",
-    "FLASK_PORT": 5000
+    "OAUTH2_CLIENT_ID": os.getenv("OAUTH2_CLIENT_ID", "test_web_app"),
+    "OAUTH2_CLIENT_SECRET": os.getenv("OAUTH2_CLIENT_SECRET", "FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf"),
+    "OAUTH2_ISSUER": os.getenv("OAUTH2_ISSUER", "http://localhost:8080/realms/myorg"),
+    "FLASK_SECRET": os.getenv("FLASK_SECRET", "ALongRandomlyGeneratedString"),
+    "FLASK_PORT": int(os.getenv("FLASK_PORT", "5000"))
 }
 
 app.secret_key = appConf["FLASK_SECRET"]
