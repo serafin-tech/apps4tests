@@ -14,6 +14,7 @@ services:
       - ./data:/opt/keycloak/data
       - ./realm-import:/opt/keycloak/data/import:ro
 
+  # OIDC demo app
   flask-app:
     build: ./flask-app
     restart: unless-stopped
@@ -25,3 +26,16 @@ services:
       OAUTH2_ISSUER: "http://localhost:8080/realms/myorg"
       FLASK_SECRET: "ALongRandomlyGeneratedString"
       FLASK_PORT: "5000"
+
+  # SAML 2.0 demo app
+  saml-flask-app:
+    build: ./flask-saml-app
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: "Europe/Warsaw"
+      SAML_ENTITY_ID: "b3e7be83-59b6-4a02-a34d-c2298356f009"
+      SAML_ACS_URL: "http://localhost:5001/acs"
+      SAML_ISSUER_URL: "http://localhost:8080/realms/myorg"
+      FLASK_SECRET: "RandomSecret123ForSAMLApp"
+      FLASK_PORT: "5001"
