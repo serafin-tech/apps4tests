@@ -1,5 +1,5 @@
 {
-  "clientId": "http://localhost:5001/metadata",
+  "clientId": "b3e7be83-59b6-4a02-a34d-c2298356f009",
   "name": "Flask SAML App",
   "description": "Flask SAML 2.0 Service Provider for testing",
   "protocol": "saml",
