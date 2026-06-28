@@ -1,41 +1,170 @@
 ---
+networks:
+  keycloak-net:
+    driver: bridge
+
+volumes:
+  mariadb-data:
+    driver: local
+
 services:
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.5.6
-    command: start-dev --health-enabled=true --import-realm
+  # MariaDB database - single instance for now
+  mariadb:
+    image: mariadb:11.6
     restart: unless-stopped
-    network_mode: host
+    networks:
+      - keycloak-net
+    environment:
+      TZ: "Europe/Warsaw"
+      MARIADB_ROOT_PASSWORD: "keycloak_root_pass"
+      MARIADB_DATABASE: "keycloak"
+      MARIADB_USER: "keycloak"
+      MARIADB_PASSWORD: "keycloak_pass"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # nginx load balancer
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    networks:
+      - keycloak-net
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - keycloak-1
+      - keycloak-2
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Keycloak instance 1
+  keycloak-1:
+    image: quay.io/keycloak/keycloak:26.5.6
+    command: start --health-enabled=true --import-realm
+    restart: unless-stopped
+    networks:
+      - keycloak-net
     environment:
       TZ: "Europe/Warsaw"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
-      KC_HTTP_PORT: 8080
+      # Database configuration
+      KC_DB: mariadb
+      KC_DB_URL: "jdbc:mariadb://mariadb:3306/keycloak"
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak_pass
+      # HTTP configuration
+      KC_HTTP_PORT: 8081
+      KC_HTTP_ENABLED: "true"
+      # Hostname configuration
+      KC_HOSTNAME_URL: "http://localhost:8080"
+      KC_HOSTNAME_ADMIN_URL: "http://localhost:8080"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_BACKCHANNEL: "false"
+      # Proxy configuration
+      KC_PROXY_HEADERS: "xforwarded"
+      # Cache configuration for clustering
+      KC_CACHE: ispn
+      KC_CACHE_STACK: tcp
+      JGROUPS_DISCOVERY_PROTOCOL: dns.DNS_PING
+      JGROUPS_DISCOVERY_PROPERTIES: "dns_query=keycloak-1,keycloak-2"
     volumes:
-      - ./data:/opt/keycloak/data
       - ./realm-import:/opt/keycloak/data/import:ro
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  # Keycloak instance 2
+  keycloak-2:
+    image: quay.io/keycloak/keycloak:26.5.6
+    command: start --health-enabled=true
+    restart: unless-stopped
+    networks:
+      - keycloak-net
+    environment:
+      TZ: "Europe/Warsaw"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Database configuration
+      KC_DB: mariadb
+      KC_DB_URL: "jdbc:mariadb://mariadb:3306/keycloak"
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak_pass
+      # HTTP configuration
+      KC_HTTP_PORT: 8082
+      KC_HTTP_ENABLED: "true"
+      # Hostname configuration
+      KC_HOSTNAME_URL: "http://localhost:8080"
+      KC_HOSTNAME_ADMIN_URL: "http://localhost:8080"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_BACKCHANNEL: "false"
+      # Proxy configuration
+      KC_PROXY_HEADERS: "xforwarded"
+      # Cache configuration for clustering
+      KC_CACHE: ispn
+      KC_CACHE_STACK: tcp
+      JGROUPS_DISCOVERY_PROTOCOL: dns.DNS_PING
+      JGROUPS_DISCOVERY_PROPERTIES: "dns_query=keycloak-1,keycloak-2"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      keycloak-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
 
   # OIDC demo app
   flask-app:
     build: ./flask-app
     restart: unless-stopped
-    network_mode: host
+    networks:
+      - keycloak-net
+    ports:
+      - "5000:5000"
     environment:
       TZ: "Europe/Warsaw"
       OAUTH2_CLIENT_ID: "test_web_app"
       OAUTH2_CLIENT_SECRET: "FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf"
-      OAUTH2_ISSUER: "http://localhost:8080/realms/myorg"
+      OAUTH2_ISSUER: "http://nginx:8080/realms/myorg"
       FLASK_SECRET: "ALongRandomlyGeneratedString"
       FLASK_PORT: "5000"
+    depends_on:
+      - nginx
 
   # SAML 2.0 demo app
   saml-flask-app:
     build: ./flask-saml-app
     restart: unless-stopped
-    network_mode: host
+    networks:
+      - keycloak-net
+    ports:
+      - "5001:5001"
     environment:
       TZ: "Europe/Warsaw"
       SAML_ENTITY_ID: "b3e7be83-59b6-4a02-a34d-c2298356f009"
       SAML_ACS_URL: "http://localhost:5001/acs"
-      SAML_ISSUER_URL: "http://localhost:8080/realms/myorg"
+      SAML_ISSUER_URL: "http://nginx:8080/realms/myorg"
       FLASK_SECRET: "RandomSecret123ForSAMLApp"
       FLASK_PORT: "5001"
+    depends_on:
+      - nginx

@@ -1,6 +1,7 @@
-# Keycloak + Flask Demo Apps (OIDC & SAML 2.0)
+# Keycloak HA + Flask Demo Apps (OIDC & SAML 2.0)
 
-A local [Keycloak](https://www.keycloak.org/) identity and access management server with two Flask demo apps:
+A High-Availability [Keycloak](https://www.keycloak.org/) identity and access management server with two Flask demo apps:
+- **Keycloak HA**: 2 instances behind nginx load balancer with MariaDB backend
 - **OIDC app**: Authenticates via OIDC Authorization Code flow (+ PKCE)
 - **SAML app**: Authenticates via SAML 2.0 Service Provider protocol
 
@@ -10,7 +11,7 @@ OIDC source: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah
 |--------------------|-------------------------------|--------------------------------------|
 | Flask OIDC app     | http://localhost:5000         | Demo app — login triggers OIDC flow  |
 | Flask SAML app     | http://localhost:5001         | Demo app — login triggers SAML flow  |
-| Keycloak           | http://localhost:8080         | Identity provider                    |
+| Keycloak (nginx)   | http://localhost:8080         | Load-balanced identity provider      |
 | Keycloak Admin     | http://localhost:8080/admin   | Admin Console (`admin` / `admin`)    |
 
 **Keycloak credentials**
@@ -25,25 +26,57 @@ OIDC source: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah
 | SAML Client ID      | `b3e7be83-59b6-4a02-a34d-c2298356f009` |
 | Test user           | `testuser` / `testuser123`     |
 
-> **Note:** All services use `network_mode: host` so Flask containers can reach Keycloak at `localhost:8080`. This requires a Linux host.
+**Database credentials**
 
-> **Note:** `start-dev` mode is for local lab use only — embedded H2 database, no production hardening.
+| What                | Value                          |
+|---------------------|--------------------------------|
+| MariaDB root pass   | `keycloak_root_pass`           |
+| Database name       | `keycloak`                     |
+| DB username         | `keycloak`                     |
+| DB password         | `keycloak_pass`                |
+
+> **Note:** All services run in a Docker bridge network (`keycloak-net`) for service discovery.
+
+> **Note:** Production mode uses MariaDB database (single instance, HA deferred to later stage).
 
 ---
 
 ## Prerequisites
 
-- Docker with Compose plugin (Linux host required for `network_mode: host`)
+- Docker with Compose plugin (Linux host)
 
 ---
 
-## Start the stack
+## Migration from Single Instance (H2) to HA (MariaDB)
 
-Builds the Flask image and starts both services. On first start, Keycloak imports the `myorg` realm (including the `test_web_app` OIDC client) automatically.
+If you have an existing Keycloak deployment with H2 database, run the migration script:
+
+```sh {"name":"migrate-h2-to-mariadb","cwd":"/home/serafin/work/apps4tests/keycloak"}
+./migrate-h2-to-mariadb.sh
+```
+
+This will:
+1. Backup existing H2 data to `./data.h2-backup`
+2. Export realm configuration and users from H2
+3. Start MariaDB and initialize schema
+4. Import data into MariaDB
+
+---
+
+## Start the HA stack
+
+Builds the Flask images and starts all services (MariaDB, 2 Keycloak instances, nginx, Flask apps).
 
 ```sh {"name":"compose-up","cwd":"/home/serafin/work/apps4tests/keycloak"}
 docker compose up -d --build
 ```
+
+Startup sequence:
+1. MariaDB starts first
+2. Keycloak-1 starts and initializes database schema
+3. Keycloak-2 joins the cluster
+4. nginx starts and load balances between both instances
+5. Flask apps start and connect to nginx
 
 ### Check container status
 
@@ -57,15 +90,27 @@ docker compose ps
 docker compose logs --tail=100 -f
 ```
 
-### Wait for Keycloak to be ready
+### Wait for Keycloak cluster to be ready
 
-The health endpoint is served on the management port `9000`, separate from the main HTTP port `8080`.
+Check health of both Keycloak instances:
 
 ```sh {"name":"wait-ready","cwd":"/home/serafin/work/apps4tests/keycloak"}
-until curl -sfS http://localhost:9000/health/ready > /dev/null 2>&1; do
-  echo "Waiting for Keycloak..."; sleep 3
+until docker compose exec -T keycloak-1 curl -sf http://localhost:9000/health/ready >/dev/null 2>&1; do
+  echo "Waiting for keycloak-1..."; sleep 3
 done
-echo "Keycloak is ready."
+echo "✅ keycloak-1 is ready"
+
+until docker compose exec -T keycloak-2 curl -sf http://localhost:9000/health/ready >/dev/null 2>&1; do
+  echo "Waiting for keycloak-2..."; sleep 3
+done
+echo "✅ keycloak-2 is ready"
+echo "✅ Keycloak HA cluster is operational"
+```
+
+### Run smoke tests
+
+```sh {"name":"run-tests","cwd":"/home/serafin/work/apps4tests/keycloak"}
+./testme.sh
 ```
 
 ---
@@ -113,7 +158,33 @@ docker compose down
 Remove all persisted data (resets Keycloak DB, imported realms, and users):
 
 ```sh {"name":"compose-down-clean","cwd":"/home/serafin/work/apps4tests/keycloak"}
-docker compose down && rm -rf data/
+docker compose down -v
+```
+
+---
+
+## Test HA Failover
+
+Test that the system continues to work when one Keycloak instance is down:
+
+```sh {"name":"test-failover","cwd":"/home/serafin/work/apps4tests/keycloak"}
+# Stop one instance
+docker compose stop keycloak-1
+
+# Verify nginx still responds
+curl http://localhost:8080/health
+
+# Check OIDC discovery still works
+curl -s http://localhost:8080/realms/myorg/.well-known/openid-configuration | jq .issuer
+
+# Bring it back up
+docker compose start keycloak-1
+```
+
+Test sticky sessions by checking which backend handles requests:
+
+```sh {"name":"check-backend","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose logs nginx | grep backend= | tail -20
 ```
 
 ---
@@ -121,34 +192,66 @@ docker compose down && rm -rf data/
 ## Architecture
 
 ```
-  Host network (localhost)
-  ┌────────────────────────────────────────────────────────────┐
-  │                                                            │
-  │  ┌─────────────────────────────┐                          │
-  │  │  keycloak                   │                          │
-  │  │  quay.io/keycloak:26.5.6    │                          │
-  │  │  :8080  HTTP (start-dev)    │                          │
-  │  │  :9000  management/health   │                          │
-  │  └──────────────┬──────────────┘                          │
-  │                 │ localhost:8080 (OIDC)                    │
-  │  ┌──────────────▼──────────────┐                          │
-  │  │  flask-app  (built locally) │                          │
-  │  │  :5000  HTTP                │                          │
-  │  └─────────────────────────────┘                          │
-  │                                                            │
-  └────────────────────────────────────────────────────────────┘
-  bind-mounts:
-    ./data          → Keycloak H2 database + config
-    ./realm-import  → myorg-realm.json (imported on first start)
-    ./flask-app     → built into image
+┌────────────────────────────────────────────────────────────────┐
+│ Host (localhost)                                                │
+│                                                                 │
+│  Browser :8080 ◄──┐     Browser :5000      Browser :5001       │
+│                   │                                             │
+└───────────────────┼─────────────────────────────────────────────┘
+                    │
+┌───────────────────┼─────────────────────────────────────────────┐
+│ Docker network (keycloak-net)                                   │
+│                   │                                             │
+│  ┌────────────────▼──────────────┐                             │
+│  │  nginx:8080                   │                             │
+│  │  IP hash load balancing       │                             │
+│  └───┬───────────────────┬───────┘                             │
+│      │                   │                                      │
+│  ┌───▼────────────┐  ┌───▼────────────┐                       │
+│  │ keycloak-1     │  │ keycloak-2     │                       │
+│  │ :8081 HTTP     │  │ :8082 HTTP     │                       │
+│  │ :9000 mgmt     │  │ :9000 mgmt     │                       │
+│  │ Infinispan     │◄─┤► Infinispan    │ (session replication) │
+│  └───┬────────────┘  └───┬────────────┘                       │
+│      │                   │                                      │
+│      └───────┬───────────┘                                      │
+│              │                                                  │
+│      ┌───────▼───────────┐                                     │
+│      │  mariadb:3306     │                                     │
+│      │  keycloak DB      │                                     │
+│      └───────────────────┘                                     │
+│                                                                 │
+│  ┌─────────────────┐        ┌─────────────────┐               │
+│  │ flask-app:5000  │        │ saml-flask-app  │               │
+│  │ OIDC client     ├───────►│ :5001           │               │
+│  └─────────────────┘   ▲    │ SAML SP         │               │
+│                         │    └─────────────────┘               │
+│                         │                                       │
+│                         └─ nginx:8080/realms/myorg             │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+
+Volumes:
+  mariadb-data → /var/lib/mysql (MariaDB database files)
+  ./realm-import → /opt/keycloak/data/import:ro (realm import for keycloak-1)
+  ./nginx/nginx.conf → /etc/nginx/nginx.conf:ro (nginx config)
 ```
 
 ### OIDC flow
 
 1. Browser opens `http://localhost:5000` → clicks **Login with Keycloak**
-2. Flask redirects to Keycloak Authorization endpoint (`/realms/myorg/protocol/openid-connect/auth`)
-3. User authenticates in Keycloak
+2. Flask redirects to Keycloak Authorization endpoint (`/realms/myorg/protocol/openid-connect/auth`) via nginx
+3. User authenticates in Keycloak (handled by keycloak-1 or keycloak-2 via load balancer)
 4. Keycloak redirects back to `http://localhost:5000/callback` with auth code
-5. Flask exchanges code for tokens (ID token, access token, refresh token)
+5. Flask exchanges code for tokens (ID token, access token, refresh token) via nginx
 6. Session is set; user info and tokens are displayed on the home page
+
+### HA Characteristics
+
+- **Load Balancing**: nginx distributes requests across both Keycloak instances using IP hash (sticky sessions)
+- **Session Replication**: Infinispan distributed cache replicates user sessions between instances
+- **Failover**: If one Keycloak instance fails, nginx automatically routes traffic to the healthy instance
+- **Database**: MariaDB is shared by both Keycloak instances (single point of failure for now)
+- **Health Checks**: nginx monitors `/health/ready` on both instances and removes unhealthy backends
+- **Service Discovery**: JGroups DNS_PING discovers cluster members via Docker DNS
 
