@@ -1,0 +1,45 @@
+# Keycloak Terraform Configuration - Example
+# 
+# Usage:
+#   1. Copy this file to terraform.tfvars
+#   2. Set TF_VAR_* environment variables for secrets (recommended):
+#      export TF_VAR_keycloak_client_secret="your-admin-secret"
+#      export TF_VAR_oidc_client_secret="FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf"
+#   3. Run terraform apply
+#
+# OR
+#   1. Edit this file directly (NOT recommended for production)
+#   2. Ensure .gitignore includes terraform.tfvars
+
+# Keycloak server URL
+keycloak_url = "http://localhost:8080"
+
+# Admin client credentials (use environment variables TF_VAR_keycloak_client_secret)
+# keycloak_client_id     = "admin-cli"
+# keycloak_client_secret = "your-secret-here"
+
+# OIDC client secrets (use environment variable TF_VAR_oidc_client_secret)
+# oidc_client_secret = "FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf"
+
+# Realm settings
+realm_enabled       = true
+realm_ssl_required  = "external"
+
+# Token settings
+access_token_lifespan        = 300
+access_code_lifespan         = 60
+sso_session_idle_timeout     = 1800
+sso_session_max_lifespan     = 36000
+offline_session_idle_timeout = 2592000
+offline_session_max_lifespan = 5184000
+
+# Authentication settings
+brute_force_protected = false
+registration_allowed  = false
+verify_email          = false
+reset_password_allowed = false
+
+# Email settings
+login_with_email_allowed = true
+duplicate_emails_allowed = false
+edit_username_allowed    = false

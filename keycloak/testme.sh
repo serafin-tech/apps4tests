@@ -29,6 +29,50 @@ warn() {
     echo -e "${YELLOW}⚠️  $1${NC}"
 }
 
+TEST_USER="testuser"
+TEST_PASS="Testuser123!"
+
+ensure_test_user() {
+    local admin_token user_id
+
+    admin_token=$(curl -sf -X POST "http://localhost:8080/realms/master/protocol/openid-connect/token" \
+        -H "Content-Type: application/x-www-form-urlencoded" \
+        -d "client_id=admin-cli" \
+        -d "username=admin" \
+        -d "password=admin" \
+        -d "grant_type=password" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+
+    if [ -z "$admin_token" ]; then
+        fail "Could not obtain Keycloak admin token"
+    fi
+
+    user_id=$(curl -sf -X GET "http://localhost:8080/admin/realms/myorg/users?username=$TEST_USER" \
+        -H "Authorization: Bearer $admin_token" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+
+    if [ -z "$user_id" ]; then
+        if ! curl -sf -X POST "http://localhost:8080/admin/realms/myorg/users" \
+            -H "Authorization: Bearer $admin_token" \
+            -H "Content-Type: application/json" \
+            -d '{"username":"'"$TEST_USER"'","email":"testuser@example.com","firstName":"Test","lastName":"User","enabled":true}' >/dev/null; then
+            fail "Could not create test user"
+        fi
+
+        user_id=$(curl -sf -X GET "http://localhost:8080/admin/realms/myorg/users?username=$TEST_USER" \
+            -H "Authorization: Bearer $admin_token" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+    fi
+
+    if [ -z "$user_id" ]; then
+        fail "Could not resolve test user ID"
+    fi
+
+    if ! curl -sf -X PUT "http://localhost:8080/admin/realms/myorg/users/$user_id/reset-password" \
+        -H "Authorization: Bearer $admin_token" \
+        -H "Content-Type: application/json" \
+        -d '{"type":"password","value":"'"$TEST_PASS"'","temporary":false}' >/dev/null; then
+        fail "Could not set password for test user"
+    fi
+}
+
 # Test 1: Check if all containers are running
 echo "Test 1: Container Status"
 echo "-------------------------"
@@ -148,6 +192,104 @@ for i in {1..10}; do
     curl -sf http://localhost:8080/health >/dev/null || fail "Request $i failed"
 done
 pass "Load balancing working (10 requests successful)"
+echo ""
+
+# Test 12: OIDC login flow
+echo "Test 12: OIDC Login Flow"
+echo "-------------------------"
+ensure_test_user
+
+COOKIE_JAR="$(mktemp)"
+HEADERS_FILE="$(mktemp)"
+LOGIN_PAGE="$(mktemp)"
+trap 'rm -f "$COOKIE_JAR" "$HEADERS_FILE" "$LOGIN_PAGE"' EXIT
+
+if ! curl -sf -D "$HEADERS_FILE" -o /dev/null -c "$COOKIE_JAR" -b "$COOKIE_JAR" http://localhost:5000/login; then
+    fail "Could not initiate OIDC login flow"
+fi
+
+AUTH_URL=$(grep -i '^Location:' "$HEADERS_FILE" | tail -1 | tr -d '\r' | sed 's/^Location: //')
+if [ -z "$AUTH_URL" ]; then
+    fail "Could not read authorization redirect URL"
+fi
+
+if ! curl -sf -o "$LOGIN_PAGE" -c "$COOKIE_JAR" -b "$COOKIE_JAR" "$AUTH_URL"; then
+    fail "Could not load Keycloak login page"
+fi
+
+FORM_ACTION=$(tr '\n' ' ' < "$LOGIN_PAGE" | sed -n 's/.*id="kc-form-login"[^>]*action="\([^"]*\)".*/\1/p')
+FORM_ACTION="${FORM_ACTION//&amp;/&}"
+if [ -z "$FORM_ACTION" ]; then
+    fail "Could not parse Keycloak login form action"
+fi
+
+if ! curl -sf -L -c "$COOKIE_JAR" -b "$COOKIE_JAR" \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    --data-urlencode "username=$TEST_USER" \
+    --data-urlencode "password=$TEST_PASS" \
+    --data "credentialId=" \
+    "$FORM_ACTION" | grep -q "Welcome, $TEST_USER"; then
+    fail "OIDC login flow failed"
+fi
+
+pass "OIDC login flow works ($TEST_USER authenticated via Keycloak)"
+echo ""
+
+# Test 13: SAML login flow
+echo "Test 13: SAML Login Flow"
+echo "------------------------"
+SAML_CJ="$(mktemp)"
+SAML_H="$(mktemp)"
+SAML_LP="$(mktemp)"
+SAML_PL="$(mktemp)"
+SAML_FL="$(mktemp)"
+trap 'rm -f "$SAML_CJ" "$SAML_H" "$SAML_LP" "$SAML_PL" "$SAML_FL"' EXIT
+
+if ! curl -sf -D "$SAML_H" -o /dev/null -c "$SAML_CJ" -b "$SAML_CJ" http://localhost:5001/login; then
+    fail "Could not initiate SAML login flow"
+fi
+
+SAML_AUTH_URL=$(grep -i '^Location:' "$SAML_H" | tail -1 | tr -d '\r' | sed 's/^Location: //')
+if [ -z "$SAML_AUTH_URL" ]; then
+    fail "Could not read SAML authorization redirect URL"
+fi
+
+if ! curl -sf -o "$SAML_LP" -c "$SAML_CJ" -b "$SAML_CJ" "$SAML_AUTH_URL"; then
+    fail "Could not load Keycloak SAML login page"
+fi
+
+SAML_FORM=$(tr '\n' ' ' < "$SAML_LP" | sed -n 's/.*id="kc-form-login"[^>]*action="\([^"]*\)".*/\1/p')
+SAML_FORM="${SAML_FORM//&amp;/&}"
+if [ -z "$SAML_FORM" ]; then
+    fail "Could not parse Keycloak SAML login form"
+fi
+
+curl -sS -o "$SAML_PL" -c "$SAML_CJ" -b "$SAML_CJ" \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    --data-urlencode "username=$TEST_USER" \
+    --data-urlencode "password=$TEST_PASS" \
+    --data "credentialId=" \
+    "$SAML_FORM"
+
+if grep -q 'name="SAMLResponse"' "$SAML_PL"; then
+    ACS_URL=$(tr '\n' ' ' < "$SAML_PL" | sed -n 's/.*<form[^>]*action="\([^"]*\)"[^>]*>.*/\1/p')
+    ACS_URL="${ACS_URL//&amp;/&}"
+    SAML_RESP=$(tr '\n' ' ' < "$SAML_PL" | sed -n 's/.*name="SAMLResponse" value="\([^"]*\)".*/\1/p')
+    RELAY=$(tr '\n' ' ' < "$SAML_PL" | sed -n 's/.*name="RelayState" value="\([^"]*\)".*/\1/p')
+    curl -sS -L -o "$SAML_FL" -c "$SAML_CJ" -b "$SAML_CJ" \
+        -H "Content-Type: application/x-www-form-urlencoded" \
+        --data-urlencode "SAMLResponse=$SAML_RESP" \
+        --data-urlencode "RelayState=$RELAY" \
+        "$ACS_URL"
+else
+    cp "$SAML_PL" "$SAML_FL"
+fi
+
+if ! grep -q "Welcome, $TEST_USER" "$SAML_FL"; then
+    fail "SAML login flow failed"
+fi
+
+pass "SAML login flow works ($TEST_USER authenticated via Keycloak)"
 echo ""
 
 echo "=============================="

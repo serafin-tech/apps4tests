@@ -6,11 +6,15 @@ from urllib.parse import quote_plus, urlencode
 
 app = Flask(__name__)
 
+# Backward compatibility: if legacy OAUTH2_ISSUER is set, use it for both paths.
+legacy_issuer = os.getenv("OAUTH2_ISSUER")
+
 # Load OAuth configuration from environment variables with sensible defaults
 appConf = {
     "OAUTH2_CLIENT_ID": os.getenv("OAUTH2_CLIENT_ID", "test_web_app"),
     "OAUTH2_CLIENT_SECRET": os.getenv("OAUTH2_CLIENT_SECRET", "FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf"),
-    "OAUTH2_ISSUER": os.getenv("OAUTH2_ISSUER", "http://localhost:8080/realms/myorg"),
+    "OAUTH2_ISSUER_INTERNAL": os.getenv("OAUTH2_ISSUER_INTERNAL", legacy_issuer or "http://nginx:8080/realms/myorg"),
+    "OAUTH2_ISSUER_PUBLIC": os.getenv("OAUTH2_ISSUER_PUBLIC", legacy_issuer or "http://localhost:8080/realms/myorg"),
     "FLASK_SECRET": os.getenv("FLASK_SECRET", "ALongRandomlyGeneratedString"),
     "FLASK_PORT": int(os.getenv("FLASK_PORT", "5000"))
 }
@@ -26,7 +30,8 @@ oauth.register(
         "scope": "openid profile email",
         "code_challenge_method": "S256",  # PKCE
     },
-    server_metadata_url=f'{appConf["OAUTH2_ISSUER"]}/.well-known/openid-configuration',
+    server_metadata_url=f'{appConf["OAUTH2_ISSUER_INTERNAL"]}/.well-known/openid-configuration',
+    authorize_url=f'{appConf["OAUTH2_ISSUER_PUBLIC"]}/protocol/openid-connect/auth',
 )
 
 
@@ -57,7 +62,7 @@ def logout():
         # If no id_token, still clear session and redirect to Keycloak logout
         session.clear()
         return redirect(
-            appConf["OAUTH2_ISSUER"]
+            appConf["OAUTH2_ISSUER_PUBLIC"]
             + "/protocol/openid-connect/logout?"
             + urlencode(
                 {
@@ -69,7 +74,7 @@ def logout():
     
     session.clear()
     return redirect(
-        appConf["OAUTH2_ISSUER"]
+        appConf["OAUTH2_ISSUER_PUBLIC"]
         + "/protocol/openid-connect/logout?"
         + urlencode(
             {
@@ -90,7 +95,16 @@ def loggedout():
 
 @app.route("/callback")
 def callback():
-    token = oauth.myApp.authorize_access_token()
+    token = oauth.myApp.authorize_access_token(
+        claims_options={
+            "iss": {
+                "values": [
+                    appConf["OAUTH2_ISSUER_PUBLIC"],
+                    appConf["OAUTH2_ISSUER_INTERNAL"],
+                ]
+            }
+        }
+    )
     app.logger.info(f"Token keys: {token.keys()}")
     app.logger.info(f"Has id_token: {'id_token' in token}")
     session["user"] = token

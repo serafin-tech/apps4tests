@@ -7,6 +7,17 @@ A High-Availability [Keycloak](https://www.keycloak.org/) identity and access ma
 
 OIDC source: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah91/OIDC-App-with-Flask-and-Keycloak)
 
+## 📚 Documentation Index
+
+**Quick References:**
+- [`flask-app/README.md`](flask-app/README.md) — OIDC Flask app setup and testing
+- [`flask-saml-app/README.mdr`](flask-saml-app/README.mdr) — SAML Flask app runbook
+- [`flask-saml-app/SAML_END_TO_END.md`](flask-saml-app/SAML_END_TO_END.md) — Complete SAML setup and testing guide
+- [`nginx/README.md`](nginx/README.md) — Load balancer configuration and tuning
+- [`terraform/DOCUMENTATION.md`](terraform/DOCUMENTATION.md) — Infrastructure-as-code and Terraform workflows
+
+**This file:** Complete HA deployment guide, architecture, failover testing
+
 | Service            | URL                           | Description                          |
 |--------------------|-------------------------------|--------------------------------------|
 | Flask OIDC app     | http://localhost:5000         | Demo app — login triggers OIDC flow  |
@@ -24,7 +35,6 @@ OIDC source: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah
 | OIDC Client ID      | `test_web_app`                 |
 | OIDC Client Secret  | `FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf` |
 | SAML Client ID      | `b3e7be83-59b6-4a02-a34d-c2298356f009` |
-| Test user           | `testuser` / `testuser123`     |
 
 **Database credentials**
 
@@ -70,6 +80,31 @@ Builds the Flask images and starts all services (MariaDB, 2 Keycloak instances, 
 ```sh {"name":"compose-up","cwd":"/home/serafin/work/apps4tests/keycloak"}
 docker compose up -d --build
 ```
+
+## Apply Keycloak realm configuration with Terraform
+
+The stack no longer imports realm JSON at startup. Apply realm configuration as code after services are healthy:
+
+```sh {"name":"terraform-apply","cwd":"/home/serafin/work/apps4tests/keycloak"}
+./scripts/apply-terraform.sh
+```
+
+If you need to override provider auth or secrets, export `TF_VAR_*` variables before running the script.
+
+**Terraform outputs after apply:**
+
+```bash
+terraform -chdir=terraform output
+```
+
+**Outputs include:**
+- Realm name: `myorg`
+- OIDC client ID: `test_web_app`
+- OIDC client secret
+- SAML entity ID: `b3e7be83-59b6-4a02-a34d-c2298356f009`
+- Custom realm roles (admin, user)
+
+See [`terraform/DOCUMENTATION.md`](terraform/DOCUMENTATION.md) for complete Terraform guide.
 
 Startup sequence:
 1. MariaDB starts first
@@ -163,7 +198,134 @@ docker compose down -v
 
 ---
 
-## Test HA Failover
+## Component Documentation
+
+### 🔐 Flask OIDC Demo App
+
+**Location:** [`flask-app/`](flask-app/)
+
+OAuth2 / OpenID Connect (OIDC) demonstration with Authorization Code flow + PKCE.
+
+**Quick start:**
+```bash
+# Already running at http://localhost:5000
+curl -L http://localhost:5000 | grep -i login
+```
+
+**Full guide:** See [`flask-app/README.md`](flask-app/README.md)
+
+**Covers:**
+- OIDC configuration and troubleshooting
+- Local development setup (without Docker)
+- Session management
+- Token handling and refresh
+- Testing and verification
+
+---
+
+### 🔑 Flask SAML Demo App
+
+**Location:** [`flask-saml-app/`](flask-saml-app/)
+
+SAML 2.0 Service Provider (SP) authentication with Keycloak as Identity Provider.
+
+**Quick start (automated setup):**
+```bash
+cd flask-saml-app
+bash import-saml-client.sh  # Creates SAML client in Keycloak
+# Visit http://localhost:5001
+```
+
+**Documentation:**
+- **Quick setup:** [`SAML_CLIENT_IMPORT.md`](flask-saml-app/SAML_CLIENT_IMPORT.md) — Automated or manual client import
+- **End-to-end guide:** [`SAML_END_TO_END.md`](flask-saml-app/SAML_END_TO_END.md) — Complete SAML workflow, metadata exchange, attribute mapping, troubleshooting
+- **Runbook:** [`README.mdr`](flask-saml-app/README.mdr) — Executable runbook with Runme annotations
+
+---
+
+### 🔄 nginx Load Balancer
+
+**Location:** [`nginx/nginx.conf`](nginx/nginx.conf)
+
+Reverse proxy with IP hash load balancing, sticky sessions, and health checks.
+
+**Features:**
+- ✅ IP hash (sticky sessions) for session affinity
+- ✅ Active health checks (3 failures → mark down)
+- ✅ Extended timeouts (5 min) for admin operations
+- ✅ WebSocket support for admin console
+- ✅ Detailed access logging (shows backend used)
+
+**Full guide:** See [`nginx/README.md`](nginx/README.md)
+
+**Covers:**
+- Configuration breakdown (upstream, timeouts, headers, health checks)
+- Testing load distribution and failover
+- Performance tuning
+- HTTPS configuration (optional)
+- Monitoring and troubleshooting
+
+**Check load distribution:**
+```bash
+docker compose logs nginx | grep "backend=" | tail -10
+```
+
+---
+
+### 🚀 Terraform Infrastructure-as-Code
+
+**Location:** [`terraform/`](terraform/)
+
+Define Keycloak realm, clients, roles, and attribute mappings as code.
+
+**Quick start:**
+```bash
+cd terraform
+terraform init
+terraform plan
+terraform apply
+terraform output  # Shows OIDC/SAML client IDs and secrets
+```
+
+**Full guide:** See [`terraform/DOCUMENTATION.md`](terraform/DOCUMENTATION.md)
+
+**Covers:**
+- Terraform provider configuration
+- Realm and client definitions
+- Protocol mappers and attribute mapping
+- Role configuration
+- Output values
+- State management
+- Common tasks and workflows
+- Integration with CI/CD (GitHub Actions example)
+
+**Important files:**
+- `main.tf` — Provider setup
+- `realm.tf` — Realm and roles
+- `clients.tf` — OIDC and SAML clients
+- `variables.tf` — Input variables
+- `outputs.tf` — Post-apply outputs
+
+---
+
+## Service URLs & Credentials Reference
+
+| Service            | URL                           | Credentials               | Purpose                          |
+|--------------------|-------------------------------|---------------------------|----------------------------------|
+| Flask OIDC app     | http://localhost:5000         | (no auth, public)         | OAuth2 OIDC demo                 |
+| Flask SAML app     | http://localhost:5001         | (no auth, public)         | SAML 2.0 demo                    |
+| Keycloak (nginx)   | http://localhost:8080         | -                         | Load-balanced IdP                |
+| Keycloak Admin     | http://localhost:8080/admin   | `admin` / `admin`         | Realm management                 |
+| Keycloak Health    | http://localhost:9000/health  | (no auth, health only)    | Internal health check            |
+
+**Clients in `myorg` realm:**
+
+| Client | Type | Client ID | Secret | Redirect URI |
+|--------|------|-----------|--------|--------------|
+| OIDC | OAuth2 | `test_web_app` | `FXv2ugPyXsF2hN46EoAL3bmvx5MiUdHf` | `http://localhost:5000/callback` |
+| SAML | SAML 2.0 | `b3e7be83-59b6-4a02-a34d-c2298356f009` | (N/A) | `http://localhost:5001/acs` |
+
+---
 
 Test that the system continues to work when one Keycloak instance is down:
 
@@ -233,7 +395,6 @@ docker compose logs nginx | grep backend= | tail -20
 
 Volumes:
   mariadb-data → /var/lib/mysql (MariaDB database files)
-  ./realm-import → /opt/keycloak/data/import:ro (realm import for keycloak-1)
   ./nginx/nginx.conf → /etc/nginx/nginx.conf:ro (nginx config)
 ```
 
@@ -254,4 +415,3 @@ Volumes:
 - **Database**: MariaDB is shared by both Keycloak instances (single point of failure for now)
 - **Health Checks**: nginx monitors `/health/ready` on both instances and removes unhealthy backends
 - **Service Discovery**: JGroups DNS_PING discovers cluster members via Docker DNS
-

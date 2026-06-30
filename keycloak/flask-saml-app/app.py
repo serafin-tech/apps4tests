@@ -10,10 +10,12 @@ from lxml import etree
 app = Flask(__name__)
 
 # Load SAML configuration from environment variables
+legacy_issuer = os.getenv("SAML_ISSUER_URL")
 appConf = {
     "SAML_ENTITY_ID": os.getenv("SAML_ENTITY_ID", "b3e7be83-59b6-4a02-a34d-c2298356f009"),
     "SAML_ACS_URL": os.getenv("SAML_ACS_URL", "http://localhost:5001/acs"),
-    "SAML_ISSUER_URL": os.getenv("SAML_ISSUER_URL", "http://localhost:8080/realms/myorg"),
+    "SAML_ISSUER_INTERNAL": os.getenv("SAML_ISSUER_INTERNAL", legacy_issuer or "http://nginx:8080/realms/myorg"),
+    "SAML_ISSUER_PUBLIC": os.getenv("SAML_ISSUER_PUBLIC", legacy_issuer or "http://localhost:8080/realms/myorg"),
     "FLASK_SECRET": os.getenv("FLASK_SECRET", "RandomSecret123ForSAMLApp"),
     "FLASK_PORT": int(os.getenv("FLASK_PORT", "5001"))
 }
@@ -24,7 +26,7 @@ app.secret_key = appConf["FLASK_SECRET"]
 def get_idp_metadata():
     """Fetch IdP metadata from Keycloak"""
     try:
-        idp_metadata_url = f"{appConf['SAML_ISSUER_URL']}/protocol/saml/descriptor"
+        idp_metadata_url = f"{appConf['SAML_ISSUER_INTERNAL']}/protocol/saml/descriptor"
         resp = requests.get(idp_metadata_url, timeout=5)
         if resp.status_code == 200:
             return resp.text
@@ -65,7 +67,7 @@ def extract_idp_settings_from_metadata(metadata_xml):
                     break
         
         if not sso_url:
-            sso_url = f"{appConf['SAML_ISSUER_URL']}/protocol/saml"
+            sso_url = f"{appConf['SAML_ISSUER_PUBLIC']}/protocol/saml"
         
         return {
             'entityId': entity_id,
@@ -75,9 +77,9 @@ def extract_idp_settings_from_metadata(metadata_xml):
     except Exception as e:
         print(f"Error parsing IdP metadata: {e}")
         return {
-            'entityId': "http://localhost:8080/realms/myorg",
+            'entityId': appConf["SAML_ISSUER_PUBLIC"],
             'x509cert': "",
-            'sso_url': "http://localhost:8080/realms/myorg/protocol/saml"
+            'sso_url': f"{appConf['SAML_ISSUER_PUBLIC']}/protocol/saml"
         }
 
 
@@ -86,9 +88,9 @@ def init_saml_auth(req):
     
     # Fetch and parse IdP metadata
     idp_settings = {
-        'entityId': "http://localhost:8080/realms/myorg",
+        'entityId': appConf["SAML_ISSUER_PUBLIC"],
         'x509cert': "",
-        'sso_url': "http://localhost:8080/realms/myorg/protocol/saml"
+        'sso_url': f"{appConf['SAML_ISSUER_PUBLIC']}/protocol/saml"
     }
     
     metadata_xml = get_idp_metadata()
@@ -112,18 +114,19 @@ def init_saml_auth(req):
             "privateKey": ""
         },
         "idp": {
-            "entityId": idp_settings['entityId'],
+            "entityId": appConf["SAML_ISSUER_PUBLIC"],
             "singleSignOnService": {
-                "url": idp_settings['sso_url'],
+                "url": f"{appConf['SAML_ISSUER_PUBLIC']}/protocol/saml",
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
             },
             "singleLogoutService": {
-                "url": idp_settings['sso_url'],
+                "url": f"{appConf['SAML_ISSUER_PUBLIC']}/protocol/saml",
                 "binding": "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
             },
             "x509cert": idp_settings['x509cert']
         },
         "security": {
+            "allowSingleLabelDomains": True,
             "allowRepeatAttributeName": True,
             "nameIdEncrypted": False,
             "authnRequestsSigned": False,

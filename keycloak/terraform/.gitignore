@@ -1,0 +1,51 @@
+# Terraform state files
+terraform.tfstate
+terraform.tfstate.*
+
+# Terraform directories
+.terraform/
+.terraform.d/
+
+# Local tfvars files (override files)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Environment and secret files
+.env
+.env.keycloak
+.env.local
+terraform.tfvars
+!terraform.tfvars.example
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+*~
+.DS_Store
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Exclude all .tfvars files
+*.tfvars
+*.tfvars.json
+
+# Ignore CLI configuration files
+.terraformrc
+terraform.rc
+
+# Plan files
+*.tfplan
+*.tfplan.out
+plan.out
+tfplan
+
+# Ignore backup files
+*.bak
+*.backup
