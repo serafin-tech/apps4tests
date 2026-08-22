@@ -1,0 +1,102 @@
+# Unbound Local DNS Resolver
+
+Unbound is a lightweight, recursive DNS resolver. This environment provides a Vagrant VM with Unbound configured for local DNS resolution testing.
+
+## Prerequisites
+
+- Vagrant 2.0+
+- VirtualBox
+- ED25519 SSH key at `/home/serafin/.ssh/id_ed25519`
+
+## Setup & Start
+
+### First Time Setup
+
+```bash {"terminalRows":"48"}
+vagrant up
+```
+
+This will:
+
+1. Provision a Debian 13 VM (2GB RAM, 2 CPU)
+2. Install and configure Unbound DNS resolver
+3. Forward DNS port 53 to host port 5353 (UDP/TCP)
+
+## Verification
+
+### Run Smoke Tests
+
+```bash
+cd unbound
+vagrant ssh -c "bash /vagrant/testme.sh"
+```
+
+Or SSH into the VM and run manually:
+
+```bash
+vagrant ssh
+./testme.sh
+```
+
+### Manual DNS Queries
+
+From the host, query the Unbound resolver:
+
+```bash
+dig @localhost -p 5353 example.com
+nslookup example.com localhost:5353
+```
+
+From inside the VM:
+
+```bash
+vagrant ssh
+dig @localhost example.com
+dig @127.0.0.1 google.com
+```
+
+## Logs
+
+View Unbound logs:
+
+```bash
+vagrant ssh
+journalctl -u unbound -f
+```
+
+## Teardown
+
+```bash
+cd unbound
+vagrant halt      # Stop the VM
+vagrant destroy   # Remove the VM
+```
+
+## Configuration
+
+Unbound configuration is in `/etc/unbound/unbound.conf.d/recursive.conf` inside the VM.
+The default setup allows recursive DNS queries from any source on port 53.
+
+## Troubleshooting
+
+**DNS queries not working:**
+
+```bash
+vagrant ssh
+systemctl status unbound
+systemctl restart unbound
+```
+
+**Port 5353 already in use:**
+
+```bash
+lsof -i :5353
+# Kill the process or modify the Vagrantfile to use a different port
+```
+
+**SSH key issues:**
+Verify the SSH key path in Vagrantfile matches your system:
+
+```bash
+ls -la /home/serafin/.ssh/id_ed25519
+```
