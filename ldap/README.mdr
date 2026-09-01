@@ -5,7 +5,7 @@ A local OpenLDAP server with [LDAP Account Manager (LAM)](https://www.ldap-accou
 | Service   | URL / Port          | Description                  |
 |-----------|---------------------|------------------------------|
 | OpenLDAP  | `ldap://localhost:389`, `ldaps://localhost:636` | LDAP directory server |
-| LAM       | http://localhost:8080 | Web UI for managing LDAP     |
+| LAM       | http://localhost:8081 | Web UI for managing LDAP     |
 
 ## Default credentials
 
@@ -22,6 +22,25 @@ A local OpenLDAP server with [LDAP Account Manager (LAM)](https://www.ldap-accou
 
 - Docker with Compose plugin
 - `openssl` (for TLS certificate generation)
+
+---
+
+## Shared Network for Keycloak Federation
+
+This stack exposes `openldap` on a shared Docker network used by
+`../keycloak` for LDAP federation.
+
+Create the network once before `docker compose up`:
+
+```sh {"cwd":"/home/serafin/work/apps4tests/ldap","name":"create-shared-auth-network"}
+docker network create apps4tests-auth-net || true
+```
+
+LDAP and Keycloak can run at the same time because LAM uses host port `8081`.
+
+```sh {"cwd":"/home/serafin/work/apps4tests/ldap","name":"compose-up-openldap-only"}
+docker compose up -d --build openldap
+```
 
 ---
 
@@ -150,7 +169,7 @@ docker compose down && rm -rf data/ldap data/slapd.d data/lam
 │                                               │
 │  ┌─────────────┐       ┌──────────────────┐  │
 │  │  openldap   │◄──────│      lam         │  │
-│  │  :389 :636  │       │  :8080 (HTTP)    │  │
+│  │  :389 :636  │       │  :8081 (HTTP)    │  │
 │  │  (custom    │       │  (ghcr.io/lam)   │  │
 │  │   Debian    │       └──────────────────┘  │
 │  │   image)    │                              │
@@ -168,3 +187,41 @@ The `openldap` container is built from the local `Dockerfile` (Debian 13 slim +
 `slapd`). On first start the entrypoint initialises the database and config
 from baked-in originals, then configures TLS if certificates are present and
 starts `slapd`.
+
+---
+
+## Troubleshooting
+
+### Password changed in LAM but LDAP login still uses old password
+
+If `jdoe` (or another user) still authenticates with the old password after a
+change in LAM, check the account schema used by LAM.
+
+Current sample users from `ldif/02-sample.ldif` use `inetOrgPerson` only.
+If LAM profile `modules_user` includes `posixAccount`/`shadowAccount`, password
+updates may not be persisted as expected for these sample entries.
+
+Use one of these approaches:
+
+1. In LAM profile editor, set user modules to `inetOrgPerson` for this lab.
+2. Extend LDAP users with full `posixAccount` and `shadowAccount` attributes.
+
+Verify the effective password directly in LDAP:
+
+```sh {"cwd":"/home/serafin/work/apps4tests/ldap","name":"verify-user-bind-after-password-change"}
+docker compose exec openldap ldapsearch \
+  -x -H ldapi:/// \
+  -D "uid=jdoe,ou=people,dc=example,dc=local" \
+  -w 'new-password-here' \
+  -b "uid=jdoe,ou=people,dc=example,dc=local" dn
+```
+
+### LAM container restart loop with `Permission denied` for `lam.conf`
+
+If logs show `sed: can't read .../lam.conf: Permission denied`, fix ownership
+for `data/lam` and restart LAM:
+
+```sh {"cwd":"/home/serafin/work/apps4tests/ldap","name":"fix-lam-config-permissions"}
+sudo chown -R 33:33 data/lam
+docker compose restart lam
+```

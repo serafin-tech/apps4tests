@@ -2,6 +2,9 @@
 networks:
   keycloak-net:
     driver: bridge
+  shared-auth-net:
+    external: true
+    name: apps4tests-auth-net
 
 volumes:
   mariadb-data:
@@ -54,6 +57,7 @@ services:
     restart: unless-stopped
     networks:
       - keycloak-net
+      - shared-auth-net
     environment:
       TZ: "Europe/Warsaw"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -95,6 +99,7 @@ services:
     restart: unless-stopped
     networks:
       - keycloak-net
+      - shared-auth-net
     environment:
       TZ: "Europe/Warsaw"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin

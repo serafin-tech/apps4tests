@@ -15,9 +15,11 @@ RUN echo "slapd slapd/no_configuration boolean false" | debconf-set-selections &
     cp -a /var/lib/ldap /var/lib/ldap.orig && \
     cp -a /etc/ldap/slapd.d /etc/ldap/slapd.d.orig
 
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+WORKDIR /opt/openldap
+
+COPY entrypoint.sh ./entrypoint.sh
+RUN chmod +x ./entrypoint.sh
 
 EXPOSE 389 636
 
-ENTRYPOINT ["/entrypoint.sh"]
+ENTRYPOINT ["./entrypoint.sh"]

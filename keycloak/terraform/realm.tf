@@ -12,10 +12,10 @@ resource "keycloak_realm" "myorg" {
   access_code_lifespan_login       = "1800s"
 
   # Session settings
-  sso_session_idle_timeout         = "${var.sso_session_idle_timeout}s"
-  sso_session_max_lifespan         = "${var.sso_session_max_lifespan}s"
-  offline_session_idle_timeout     = "${var.offline_session_idle_timeout}s"
-  offline_session_max_lifespan     = "${var.offline_session_max_lifespan}s"
+  sso_session_idle_timeout             = "${var.sso_session_idle_timeout}s"
+  sso_session_max_lifespan             = "${var.sso_session_max_lifespan}s"
+  offline_session_idle_timeout         = "${var.offline_session_idle_timeout}s"
+  offline_session_max_lifespan         = "${var.offline_session_max_lifespan}s"
   offline_session_max_lifespan_enabled = false
 
   # Refresh token settings
@@ -44,12 +44,12 @@ resource "keycloak_realm" "myorg" {
 
   # Email settings
   smtp_server {
-    from             = "keycloak@example.com"
+    from              = "keycloak@example.com"
     from_display_name = "Keycloak"
-    host             = "localhost"
-    port             = 25
-    starttls         = false
-    ssl              = false
+    host              = "localhost"
+    port              = 25
+    starttls          = false
+    ssl               = false
   }
 
   depends_on = []

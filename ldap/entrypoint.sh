@@ -14,6 +14,9 @@ if [ -z "$(ls -A /etc/ldap/slapd.d 2>/dev/null)" ]; then
     chown -R openldap:openldap /etc/ldap/slapd.d
 fi
 
+# Ensure ownership is correct on bind-mounted directories on every start.
+chown -R openldap:openldap /var/lib/ldap /etc/ldap/slapd.d
+
 LDAP_URLS="ldap:/// ldapi:///"
 
 # Ensure runtime directory exists (lost on tmpfs at container start)
@@ -51,8 +54,11 @@ replace: olcTLSCertificateKeyFile
 olcTLSCertificateKeyFile: /tmp/ldap.key
 EOF
 
-    # Stop temporary slapd
-    kill "$(cat /var/run/slapd/slapd.pid 2>/dev/null)" 2>/dev/null || pkill slapd 2>/dev/null || true
+    # Stop temporary slapd. killall is provided by psmisc in this image.
+    if [ -f /var/run/slapd/slapd.pid ]; then
+        kill "$(cat /var/run/slapd/slapd.pid)" 2>/dev/null || true
+    fi
+    killall slapd 2>/dev/null || true
     sleep 1
 
     LDAP_URLS="ldap:/// ldaps:/// ldapi:///"

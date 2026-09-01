@@ -31,6 +31,8 @@ warn() {
 
 TEST_USER="testuser"
 TEST_PASS="Testuser123!"
+LDAP_TEST_USER="jdoe"
+LDAP_TEST_PASS="password"
 
 ensure_test_user() {
     local admin_token user_id
@@ -71,6 +73,15 @@ ensure_test_user() {
         -d '{"type":"password","value":"'"$TEST_PASS"'","temporary":false}' >/dev/null; then
         fail "Could not set password for test user"
     fi
+}
+
+get_admin_token() {
+    curl -sf -X POST "http://localhost:8080/realms/master/protocol/openid-connect/token" \
+        -H "Content-Type: application/x-www-form-urlencoded" \
+        -d "client_id=admin-cli" \
+        -d "username=admin" \
+        -d "password=admin" \
+        -d "grant_type=password" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
 }
 
 # Test 1: Check if all containers are running
@@ -290,6 +301,56 @@ if ! grep -q "Welcome, $TEST_USER" "$SAML_FL"; then
 fi
 
 pass "SAML login flow works ($TEST_USER authenticated via Keycloak)"
+echo ""
+
+# Test 14: LDAP federated login flow
+echo "Test 14: LDAP Federated OIDC Login Flow"
+echo "----------------------------------------"
+LDAP_COOKIE_JAR="$(mktemp)"
+LDAP_HEADERS_FILE="$(mktemp)"
+LDAP_LOGIN_PAGE="$(mktemp)"
+trap 'rm -f "$LDAP_COOKIE_JAR" "$LDAP_HEADERS_FILE" "$LDAP_LOGIN_PAGE"' EXIT
+
+if ! curl -sf -D "$LDAP_HEADERS_FILE" -o /dev/null -c "$LDAP_COOKIE_JAR" -b "$LDAP_COOKIE_JAR" http://localhost:5000/login; then
+    fail "Could not initiate LDAP-backed OIDC login flow"
+fi
+
+LDAP_AUTH_URL=$(grep -i '^Location:' "$LDAP_HEADERS_FILE" | tail -1 | tr -d '\r' | sed 's/^Location: //')
+if [ -z "$LDAP_AUTH_URL" ]; then
+    fail "Could not read LDAP authorization redirect URL"
+fi
+
+if ! curl -sf -o "$LDAP_LOGIN_PAGE" -c "$LDAP_COOKIE_JAR" -b "$LDAP_COOKIE_JAR" "$LDAP_AUTH_URL"; then
+    fail "Could not load Keycloak login page for LDAP user"
+fi
+
+LDAP_FORM_ACTION=$(tr '\n' ' ' < "$LDAP_LOGIN_PAGE" | sed -n 's/.*id="kc-form-login"[^>]*action="\([^"]*\)".*/\1/p')
+LDAP_FORM_ACTION="${LDAP_FORM_ACTION//&amp;/&}"
+if [ -z "$LDAP_FORM_ACTION" ]; then
+    fail "Could not parse LDAP login form action"
+fi
+
+if ! curl -sf -L -c "$LDAP_COOKIE_JAR" -b "$LDAP_COOKIE_JAR" \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    --data-urlencode "username=$LDAP_TEST_USER" \
+    --data-urlencode "password=$LDAP_TEST_PASS" \
+    --data "credentialId=" \
+    "$LDAP_FORM_ACTION" | grep -q "Welcome, $LDAP_TEST_USER"; then
+    fail "LDAP federated OIDC login flow failed"
+fi
+
+ADMIN_TOKEN="$(get_admin_token)"
+if [ -z "$ADMIN_TOKEN" ]; then
+    fail "Could not obtain admin token for LDAP federation check"
+fi
+
+FED_LINK=$(curl -sf -X GET "http://localhost:8080/admin/realms/myorg/users?username=$LDAP_TEST_USER" \
+    -H "Authorization: Bearer $ADMIN_TOKEN" | grep -o '"federationLink":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+if [ -z "$FED_LINK" ]; then
+    fail "LDAP user authenticated but has no federationLink in Keycloak"
+fi
+
+pass "LDAP federated login works ($LDAP_TEST_USER linked via federation provider)"
 echo ""
 
 echo "=============================="

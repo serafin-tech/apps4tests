@@ -1,8 +1,16 @@
 ---
+networks:
+  shared-auth-net:
+    external: true
+    name: apps4tests-auth-net
+
 services:
   openldap:
     build: .
     restart: unless-stopped
+    networks:
+      - default
+      - shared-auth-net
     environment:
       TZ: "Europe/Warsaw"
     ports:
@@ -16,6 +24,8 @@ services:
   lam:
     image: ghcr.io/ldapaccountmanager/lam:stable
     restart: unless-stopped
+    networks:
+      - default
     environment:
       TZ: "Europe/Warsaw"
       LAM_PASSWORD: "password"
@@ -27,7 +37,7 @@ services:
       LDAP_GROUPS_DN: "ou=groups,dc=example,dc=local"
       LDAP_USER: "cn=admin,dc=example,dc=local"
     ports:
-      - "8080:80"
+      - "8081:80"
     volumes:
       - ./data/lam:/var/lib/ldap-account-manager/config
     depends_on:

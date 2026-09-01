@@ -57,6 +57,38 @@ OIDC source: [korah91/OIDC-App-with-Flask-and-Keycloak](https://github.com/korah
 
 ---
 
+## LDAP Federation Prerequisite Flow (with `../ldap`)
+
+Keycloak is configured via Terraform to use LDAP User Federation against the
+`openldap` service from `../ldap`. Both stacks must join the shared Docker
+network `apps4tests-auth-net`.
+
+Create the shared network once:
+
+```sh {"name":"create-shared-auth-network","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker network create apps4tests-auth-net || true
+```
+
+Prepare and start LDAP first (OpenLDAP only is enough for federation):
+
+```sh {"name":"ldap-first-time-setup","cwd":"/home/serafin/work/apps4tests/ldap"}
+bash gen-cert.sh
+bash init-lam-config.sh
+docker compose up -d --build openldap
+bash populate.sh
+```
+
+Then start Keycloak HA and apply Terraform:
+
+```sh {"name":"keycloak-up-with-ldap-federation","cwd":"/home/serafin/work/apps4tests/keycloak"}
+docker compose up -d --build
+./scripts/apply-terraform.sh
+```
+
+Optional: start LAM later on port `8081` if you need LDAP UI access while Keycloak is running.
+
+---
+
 ## Migration from Single Instance (H2) to HA (MariaDB)
 
 If you have an existing Keycloak deployment with H2 database, run the migration script:
@@ -102,6 +134,7 @@ terraform -chdir=terraform output
 - OIDC client ID: `test_web_app`
 - OIDC client secret
 - SAML entity ID: `b3e7be83-59b6-4a02-a34d-c2298356f009`
+- LDAP federation provider: `openldap-users`
 - Custom realm roles (admin, user)
 
 See [`terraform/DOCUMENTATION.md`](terraform/DOCUMENTATION.md) for complete Terraform guide.

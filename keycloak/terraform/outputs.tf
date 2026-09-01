@@ -38,6 +38,11 @@ output "test_web_app_redirect_uri" {
   value       = "http://localhost:5000/callback"
 }
 
+output "ldap_federation_provider_name" {
+  description = "LDAP federation provider display name when enabled"
+  value       = var.ldap_enabled ? keycloak_ldap_user_federation.openldap[0].name : null
+}
+
 output "terraform_state_path" {
   description = "Path to Terraform state file"
   value       = abspath("${path.module}/terraform.tfstate")

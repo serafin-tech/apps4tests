@@ -144,3 +144,130 @@ variable "edit_username_allowed" {
   type        = bool
   default     = false
 }
+
+variable "ldap_enabled" {
+  description = "Enable LDAP user federation provider for the myorg realm"
+  type        = bool
+  default     = true
+}
+
+variable "ldap_federation_name" {
+  description = "Display name of LDAP federation provider in Keycloak"
+  type        = string
+  default     = "openldap-users"
+}
+
+variable "ldap_connection_url" {
+  description = "LDAP connection URL reachable from Keycloak containers"
+  type        = string
+  default     = "ldap://openldap:389"
+}
+
+variable "ldap_bind_dn" {
+  description = "Bind DN used by Keycloak to search LDAP"
+  type        = string
+  default     = "cn=admin,dc=example,dc=local"
+}
+
+variable "ldap_bind_credential" {
+  description = "Bind password used by Keycloak to search LDAP"
+  type        = string
+  default     = "password"
+  sensitive   = true
+}
+
+variable "ldap_users_dn" {
+  description = "LDAP subtree containing user entries"
+  type        = string
+  default     = "ou=people,dc=example,dc=local"
+}
+
+variable "ldap_groups_dn" {
+  description = "LDAP subtree containing group entries"
+  type        = string
+  default     = "ou=groups,dc=example,dc=local"
+}
+
+variable "ldap_username_ldap_attribute" {
+  description = "LDAP attribute mapped to Keycloak username"
+  type        = string
+  default     = "uid"
+}
+
+variable "ldap_rdn_ldap_attribute" {
+  description = "LDAP attribute used as RDN"
+  type        = string
+  default     = "uid"
+}
+
+variable "ldap_uuid_ldap_attribute" {
+  description = "LDAP attribute used as UUID in Keycloak"
+  type        = string
+  default     = "entryUUID"
+}
+
+variable "ldap_user_object_classes" {
+  description = "LDAP object classes that represent users"
+  type        = list(string)
+  default     = ["inetOrgPerson", "organizationalPerson"]
+}
+
+variable "ldap_vendor" {
+  description = "LDAP vendor type expected by Keycloak provider"
+  type        = string
+  default     = "OTHER"
+}
+
+variable "ldap_edit_mode" {
+  description = "Keycloak LDAP edit mode"
+  type        = string
+  default     = "READ_ONLY"
+}
+
+variable "ldap_import_enabled" {
+  description = "Import LDAP users into Keycloak local database"
+  type        = bool
+  default     = true
+}
+
+variable "ldap_search_scope" {
+  description = "LDAP search scope for users"
+  type        = string
+  default     = "SUBTREE"
+}
+
+variable "ldap_full_sync_period" {
+  description = "Full sync period in seconds; null disables periodic full sync"
+  type        = number
+  default     = null
+}
+
+variable "ldap_changed_sync_period" {
+  description = "Changed users sync period in seconds; null disables periodic delta sync"
+  type        = number
+  default     = null
+}
+
+variable "ldap_group_object_classes" {
+  description = "LDAP object classes that represent groups"
+  type        = list(string)
+  default     = ["groupOfNames"]
+}
+
+variable "ldap_group_name_ldap_attribute" {
+  description = "LDAP attribute containing group name"
+  type        = string
+  default     = "cn"
+}
+
+variable "ldap_group_membership_ldap_attribute" {
+  description = "LDAP attribute on group entries that stores member references"
+  type        = string
+  default     = "member"
+}
+
+variable "ldap_group_membership_user_ldap_attribute" {
+  description = "LDAP user attribute that group membership points to"
+  type        = string
+  default     = "dn"
+}
