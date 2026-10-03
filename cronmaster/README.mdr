@@ -1,0 +1,91 @@
+# Cronmaster
+
+Testing instance for [`fccview/cronmaster`](https://github.com/fccview/cronmaster) using Docker Compose.
+
+| Service | URL | Notes |
+|---|---|---|
+| Cronmaster UI/API | http://localhost:8082 | Password auth enabled (`AUTH_PASSWORD`) |
+
+---
+
+## Prerequisites
+
+- Docker with Compose plugin
+- Access to `/var/run/docker.sock`
+
+---
+
+## First-time setup
+
+Create bind-mount directories used by the container:
+
+```sh {"name":"prepare-dirs","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+mkdir -p scripts data snippets
+```
+
+Optionally customize the test password in `compose.yaml` (`AUTH_PASSWORD`).
+
+---
+
+## Start the stack
+
+```sh {"name":"compose-up","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+docker compose up -d
+```
+
+### Check status
+
+```sh {"name":"compose-ps","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+docker compose ps
+```
+
+### Follow logs
+
+```sh {"name":"compose-logs","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+docker compose logs --tail=100 -f
+```
+
+---
+
+## Verify
+
+Run the smoke test:
+
+```sh {"name":"testme","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+./testme.sh
+```
+
+Manual health check:
+
+```sh {"name":"health-check","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+curl -sSf http://localhost:8082/api/health
+```
+
+Open UI:
+
+```sh {"name":"open-ui","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+xdg-open http://localhost:8082 2>/dev/null || echo "Open http://localhost:8082 in your browser"
+```
+
+---
+
+## Stop / teardown
+
+Stop and remove containers:
+
+```sh {"name":"compose-down","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+docker compose down
+```
+
+Stop and remove containers with local data:
+
+```sh {"name":"compose-down-clean","cwd":"/home/serafin/work/apps4tests/cronmaster"}
+docker compose down -v
+```
+
+---
+
+## Notes
+
+- This environment is for local testing only.
+- Cronmaster Docker mode requires root-level features (`pid: host`, `privileged: true`, and Docker socket mount), as documented upstream.
