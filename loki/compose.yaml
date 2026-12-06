@@ -1,0 +1,30 @@
+---
+services:
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    environment:
+      TZ: "Europe/Warsaw"
+    ports:
+      - "3100:3100"
+    volumes:
+      - lokidir:/loki
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:3100/ready > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - loki-net
+
+volumes:
+  lokidir: {}
+
+networks:
+  loki-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.29.50.0/24

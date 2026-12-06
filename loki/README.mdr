@@ -1,0 +1,72 @@
+# Grafana Loki
+
+Testing instance for [Grafana Loki](https://grafana.com/oss/loki/) using Docker Compose.
+
+| Service | URL | Notes |
+|---|---|---|
+| Loki HTTP API | http://localhost:3100 | Log ingestion/query API; health endpoint at `/ready` |
+
+---
+
+## Prerequisites
+
+- Docker with Compose plugin
+
+---
+
+## Start the stack
+
+```sh {"name":"compose-up","cwd":"/home/serafin/work/apps4tests/loki"}
+docker compose up -d
+```
+
+### Check status
+
+```sh {"name":"compose-status","cwd":"/home/serafin/work/apps4tests/loki"}
+docker compose ps
+```
+
+### Follow logs
+
+```sh {"name":"compose-logs","cwd":"/home/serafin/work/apps4tests/loki"}
+docker compose logs --tail=100 -f
+```
+
+---
+
+## Verify
+
+Run the smoke test:
+
+```sh {"name":"testme","cwd":"/home/serafin/work/apps4tests/loki"}
+./testme.sh
+```
+
+Manual health check:
+
+```sh {"name":"health-check","cwd":"/home/serafin/work/apps4tests/loki"}
+curl -sSf http://localhost:3100/ready
+```
+
+---
+
+## Stop / teardown
+
+Stop and remove containers:
+
+```sh {"name":"compose-down","cwd":"/home/serafin/work/apps4tests/loki"}
+docker compose down
+```
+
+Stop and remove containers with local data:
+
+```sh {"name":"compose-down-clean","cwd":"/home/serafin/work/apps4tests/loki"}
+docker compose down -v
+```
+
+---
+
+## Notes
+
+- This environment is for local testing only.
+- Per your request, this stack has been added but not started.
