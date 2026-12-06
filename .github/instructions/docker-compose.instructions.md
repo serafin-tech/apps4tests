@@ -4,7 +4,9 @@ applyTo: "**/compose.yaml"
 
 # Docker Compose Standards
 
-Follow the conventions already used by the existing stacks in this repository, including `jenkins/`, `keycloak/`, `cronmaster/`, `nocodb/`, `ldap/`, `nginx-proxy-manager/`, and `pydio-cells/`.
+## Compose configuration conventions
+
+Follow the conventions already used by the existing stacks in this repository.
 
 - Use the filename `compose.yaml` for all stack definitions; do not create `docker-compose.yml` variants.
 - Keep a single root `services:` mapping, with each app defined as its own service block.
@@ -21,3 +23,12 @@ Follow the conventions already used by the existing stacks in this repository, i
 - Keep service names predictable and descriptive (`mariadb`, `nginx`, `keycloak-1`, `flask-app`, `cronmaster`, `openldap`, `lam`, `app`) instead of generic placeholders.
 
 When creating or updating a Docker Compose file, match the repo’s patterns first and only introduce a new convention when it is clearly needed for the app’s architecture or runtime behavior.
+
+## Docker Compose operations
+
+- prepare shell scripts for starting, restarting, stopping and destroying Docker Compose stacks.
+- ensure scripts handle environment variables and network dependencies correctly.
+- include health checks and readiness probes in the scripts to verify service availability after operations.
+- log the status of each service after performing operations to aid in debugging and monitoring.
+- ensure Podman compatibility by using the `podman-compose` tool and verifying that all Docker Compose commands work as expected with Podman.
+- document any deviations or special handling required for Podman in the stack-specific scripts or README files.

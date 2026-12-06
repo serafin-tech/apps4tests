@@ -1,16 +1,42 @@
 #!/usr/bin/env python3
-"""Ship MikroTik log files to Alloy over syslog without parsing file content."""
+"""Ship MikroTik log files to Alloy with their original timestamps."""
 
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import logging
 from logging.handlers import SysLogHandler
 from pathlib import Path
 import re
 import socket
+from typing import Final
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 LOGGER = logging.getLogger(__name__)
+DEFAULT_TIMEZONE: Final = "Europe/Warsaw"
+MIKROTIK_TIMESTAMP_PATTERN: Final = re.compile(
+    r"^(?P<month>[A-Z][a-z]{2})/"
+    r"(?P<day>\d{2})/"
+    r"(?P<year>\d{4}) "
+    r"(?P<hour>\d{2}):"
+    r"(?P<minute>\d{2}):"
+    r"(?P<second>\d{2})(?:\s|$)"
+)
+MONTH_NUMBERS: Final[dict[str, int]] = {
+    "Jan": 1,
+    "Feb": 2,
+    "Mar": 3,
+    "Apr": 4,
+    "May": 5,
+    "Jun": 6,
+    "Jul": 7,
+    "Aug": 8,
+    "Sep": 9,
+    "Oct": 10,
+    "Nov": 11,
+    "Dec": 12,
+}
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -35,14 +61,19 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--alloy-port",
         type=int,
-        default=1514,
-        help="Alloy syslog listener port.",
+        default=1515,
+        help="Alloy file-import syslog listener port.",
     )
     parser.add_argument(
         "--protocol",
         choices=("udp", "tcp"),
         default="udp",
         help="Syslog transport protocol.",
+    )
+    parser.add_argument(
+        "--timezone",
+        default=DEFAULT_TIMEZONE,
+        help="Timezone represented by timestamps in the MikroTik logs.",
     )
     parser.add_argument(
         "--max-lines",
@@ -110,9 +141,43 @@ def create_syslog_logger(host: str, port: int, protocol: str) -> logging.Logger:
     return shipper_logger
 
 
-def format_rfc5424_message(message: str) -> str:
-    """Wrap a MikroTik log line in an RFC 5424 payload."""
-    return f"1 - - logs_ingest - - - {message}"
+def parse_mikrotik_timestamp(message: str, timezone_name: str) -> datetime:
+    """Parse the timezone-naive timestamp prefix used by MikroTik logs."""
+    match = MIKROTIK_TIMESTAMP_PATTERN.match(message)
+    if match is None:
+        raise ValueError(
+            "log line does not start with a MikroTik timestamp "
+            "(expected MMM/DD/YYYY HH:MM:SS)"
+        )
+
+    try:
+        month = MONTH_NUMBERS[match["month"]]
+        timezone = ZoneInfo(timezone_name)
+        timestamp = datetime(
+            int(match["year"]),
+            month,
+            int(match["day"]),
+            int(match["hour"]),
+            int(match["minute"]),
+            int(match["second"]),
+            tzinfo=timezone,
+        )
+    except KeyError as error:
+        raise ValueError(f"unsupported month abbreviation: {match['month']}") from error
+    except ZoneInfoNotFoundError as error:
+        raise ValueError(f"unknown IANA timezone: {timezone_name}") from error
+    except ValueError as error:
+        raise ValueError(f"invalid MikroTik timestamp: {error}") from error
+
+    return timestamp
+
+
+def format_rfc5424_message(
+    message: str, timezone_name: str = DEFAULT_TIMEZONE
+) -> str:
+    """Wrap a MikroTik log line in RFC 5424 with its original timestamp."""
+    timestamp = parse_mikrotik_timestamp(message, timezone_name)
+    return f"1 {timestamp.isoformat(timespec='seconds')} - logs_ingest - - - {message}"
 
 
 def ship_logs(
@@ -120,13 +185,14 @@ def ship_logs(
     shipper_logger: logging.Logger,
     max_lines: int | None,
     dry_run: bool,
+    timezone_name: str = DEFAULT_TIMEZONE,
 ) -> int:
     """Ship non-empty lines from files as syslog messages."""
     shipped_count = 0
     for source_file in source_files:
         LOGGER.info("Reading %s", source_file)
         with source_file.open("r", encoding="utf-8") as file_obj:
-            for raw_line in file_obj:
+            for line_number, raw_line in enumerate(file_obj, start=1):
                 message = raw_line.rstrip("\r\n")
                 if not message:
                     continue
@@ -135,7 +201,13 @@ def ship_logs(
                     return shipped_count
 
                 if not dry_run:
-                    shipper_logger.info(format_rfc5424_message(message))
+                    try:
+                        payload = format_rfc5424_message(message, timezone_name)
+                    except ValueError as error:
+                        raise ValueError(
+                            f"{source_file}:{line_number}: {error}"
+                        ) from error
+                    shipper_logger.info(payload)
 
                 shipped_count += 1
     return shipped_count
@@ -148,7 +220,13 @@ def main() -> int:
 
     source_files = build_source_file_list(args.logs_glob)
     shipper_logger = create_syslog_logger(args.alloy_host, args.alloy_port, args.protocol)
-    shipped_count = ship_logs(source_files, shipper_logger, args.max_lines, args.dry_run)
+    shipped_count = ship_logs(
+        source_files,
+        shipper_logger,
+        args.max_lines,
+        args.dry_run,
+        args.timezone,
+    )
 
     LOGGER.info(
         "Processed %d lines from %d files (dry_run=%s).",

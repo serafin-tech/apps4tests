@@ -5,7 +5,8 @@ Testing instance for [Grafana Loki](https://grafana.com/oss/loki/) using Docker 
 | Service | URL | Notes |
 |---|---|---|
 | Loki HTTP API | http://localhost:3100 | Log ingestion/query API; health endpoint at `/ready` |
-| Syslog listener (Alloy) | `localhost:1514` (UDP/TCP) | Sends syslog events to Loki with label `job="syslog"` |
+| Syslog listener (Alloy) | `localhost:1514` (UDP/TCP) | Sends live syslog events to Loki with label `job="syslog"` |
+| File-import listener (Alloy) | `localhost:1515` (UDP/TCP) | Keeps historical file imports in a separate Loki stream |
 | Grafana GUI | http://localhost:3000 | Login: `admin` / `admin`; Loki datasource is preconfigured |
 
 ---
@@ -19,19 +20,25 @@ Testing instance for [Grafana Loki](https://grafana.com/oss/loki/) using Docker 
 ## Start the stack
 
 ```sh {"name":"compose-up","cwd":"/home/serafin/work/apps4tests/loki"}
-docker compose up -d
+./up.sh
 ```
 
 ### Check status
 
 ```sh {"name":"compose-status","cwd":"/home/serafin/work/apps4tests/loki"}
-docker compose ps
+./status.sh
 ```
 
 ### Follow logs
 
 ```sh {"name":"compose-logs","cwd":"/home/serafin/work/apps4tests/loki"}
-docker compose logs --tail=100 -f
+./logs.sh
+```
+
+Restart the stack:
+
+```sh {"name":"compose-restart","cwd":"/home/serafin/work/apps4tests/loki"}
+./restart.sh
 ```
 
 ---
@@ -62,6 +69,16 @@ Send a sample syslog message to Loki through Alloy:
 logger --udp --server 127.0.0.1 --port 1514 "loki syslog test $(date +%s)"
 ```
 
+Ingest MikroTik files from `logs/dns.*.txt`. The importer reads the timestamp at
+the beginning of each line and places it in the syslog timestamp field, so Loki
+retains the original log time instead of the import time. The default source
+timezone is `Europe/Warsaw`; use `--timezone` if needed. Alloy is configured to
+use incoming syslog timestamps, and Loki accepts historical samples.
+
+```sh {"name":"ingest-mikrotik-logs","cwd":"/home/serafin/work/apps4tests/loki"}
+./logs_ingest.sh
+```
+
 ---
 
 ## Stop / teardown
@@ -69,13 +86,13 @@ logger --udp --server 127.0.0.1 --port 1514 "loki syslog test $(date +%s)"
 Stop and remove containers:
 
 ```sh {"name":"compose-down","cwd":"/home/serafin/work/apps4tests/loki"}
-docker compose down
+./down.sh
 ```
 
 Stop and remove containers with local data:
 
 ```sh {"name":"compose-down-clean","cwd":"/home/serafin/work/apps4tests/loki"}
-docker compose down -v
+./clean.sh
 ```
 
 ---
