@@ -5,6 +5,7 @@ Testing instance for [Grafana Loki](https://grafana.com/oss/loki/) using Docker 
 | Service | URL | Notes |
 |---|---|---|
 | Loki HTTP API | http://localhost:3100 | Log ingestion/query API; health endpoint at `/ready` |
+| Grafana GUI | http://localhost:3000 | Login: `admin` / `admin`; Loki datasource is preconfigured |
 
 ---
 
@@ -46,6 +47,12 @@ Manual health check:
 
 ```sh {"name":"health-check","cwd":"/home/serafin/work/apps4tests/loki"}
 curl -sSf http://localhost:3100/ready
+```
+
+Open Grafana:
+
+```sh {"name":"open-grafana","cwd":"/home/serafin/work/apps4tests/loki"}
+echo "Open http://localhost:3000 (admin/admin), then use Explore to query Loki logs."
 ```
 
 ---

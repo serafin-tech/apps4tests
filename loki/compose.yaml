@@ -11,7 +11,7 @@ services:
     volumes:
       - lokidir:/loki
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O- http://localhost:3100/ready > /dev/null || exit 1"]
+      test: ["CMD", "loki", "-version"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -19,8 +19,33 @@ services:
     networks:
       - loki-net
 
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      TZ: "Europe/Warsaw"
+      GF_SECURITY_ADMIN_USER: "admin"
+      GF_SECURITY_ADMIN_PASSWORD: "admin"
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafanadir:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      loki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:3000/api/health | grep -q '\"database\":\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - loki-net
+
 volumes:
   lokidir: {}
+  grafanadir: {}
 
 networks:
   loki-net:
