@@ -5,6 +5,7 @@ Testing instance for [Grafana Loki](https://grafana.com/oss/loki/) using Docker 
 | Service | URL | Notes |
 |---|---|---|
 | Loki HTTP API | http://localhost:3100 | Log ingestion/query API; health endpoint at `/ready` |
+| Syslog listener (Alloy) | `localhost:1514` (UDP/TCP) | Sends syslog events to Loki with label `job="syslog"` |
 | Grafana GUI | http://localhost:3000 | Login: `admin` / `admin`; Loki datasource is preconfigured |
 
 ---
@@ -53,6 +54,12 @@ Open Grafana:
 
 ```sh {"name":"open-grafana","cwd":"/home/serafin/work/apps4tests/loki"}
 echo "Open http://localhost:3000 (admin/admin), then use Explore to query Loki logs."
+```
+
+Send a sample syslog message to Loki through Alloy:
+
+```sh {"name":"send-syslog-test-log","cwd":"/home/serafin/work/apps4tests/loki"}
+logger --udp --server 127.0.0.1 --port 1514 "loki syslog test $(date +%s)"
 ```
 
 ---

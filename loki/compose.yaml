@@ -3,12 +3,13 @@ services:
   loki:
     image: grafana/loki:latest
     restart: unless-stopped
-    command: -config.file=/etc/loki/local-config.yaml
+    command: -config.file=/etc/loki/config.yaml
     environment:
       TZ: "Europe/Warsaw"
     ports:
       - "3100:3100"
     volumes:
+      - ./config.yaml:/etc/loki/config.yaml:ro
       - lokidir:/loki
     healthcheck:
       test: ["CMD", "loki", "-version"]
@@ -16,6 +17,23 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    networks:
+      - loki-net
+
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    command: run /etc/alloy/config.alloy
+    environment:
+      TZ: "Europe/Warsaw"
+    ports:
+      - "1514:1514/udp"
+      - "1514:1514/tcp"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    depends_on:
+      loki:
+        condition: service_healthy
     networks:
       - loki-net
 
@@ -34,6 +52,8 @@ services:
     depends_on:
       loki:
         condition: service_healthy
+      alloy:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O- http://localhost:3000/api/health | grep -q '\"database\":\"ok\"'"]
       interval: 15s
